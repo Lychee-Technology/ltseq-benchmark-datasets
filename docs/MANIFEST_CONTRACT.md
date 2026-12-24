@@ -14,7 +14,9 @@ This document specifies the interface between `ltseq-benchmark-datasets` and con
 
 ```python
 digest = sha256(
-    json.dumps(manifest_dict, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    json.dumps(manifest_dict, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
 ).hexdigest()
 ```
 
