@@ -78,3 +78,11 @@ Cache directories must stay outside Git (`.gitignore` ignores `data/`, `cache/`,
 | `SCHEMA_MISMATCH` | Prepared Parquet Arrow schema differs from manifest schema |
 
 No failure mode ever falls back to generated data, latest upstream revisions, or unverified files.
+
+## Metadata-Only GitHub Release Assets
+
+GitHub Releases publish **metadata only** (never `.parquet` or raw upstream files). Use `ltseq-datasets export-release-metadata --snapshot <id> --out <dir>` to produce:
+
+- `snapshot.json` and each dataset manifest `<dataset_id>.json`,
+- `release-metadata.json` (with `release_policy: "metadata_only"`, `contains_data_files: false`, `sources[].url`, `tool_versions`, and expected Parquet `file_sha256` / `row_order_digest` / `row_multiset_digest`),
+- `SHA256SUMS.txt` covering all exported metadata files.

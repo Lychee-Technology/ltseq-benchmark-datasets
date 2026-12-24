@@ -20,13 +20,21 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
   - Every dataset provides `small` (`100,000`-row `uniform_stride`, `row_group_size=16,384`) and `large` (`full`, `row_group_size=65,536`) profiles in both `original` and `ordered` variants.
   - Verified identical schema, `row_count`, and `row_multiset_digest` between `original` and `ordered` variants, physical sort order (`nulls_last`, intra-RG + cross-RG seams), offline replay, and structured failure handling.
 
-### Post-merge Tagging Command
+### Post-merge Tagging & Metadata-Only GitHub Release
 
-After merging to `main`, create the independent snapshot tag:
+GitHub Releases in this repository are **metadata-only** — they attach **no** `.parquet`, `.gz`, or other dataset files. Release assets contain only `snapshot.json`, the individual dataset manifests, `release-metadata.json` (source URLs, tool versions, and expected Parquet `file_sha256` / canonical digests), and `SHA256SUMS.txt`.
+
+After merging to `main`, create the independent snapshot tag and publish the metadata-only release:
 
 ```bash
 git checkout main
 git pull --ff-only
 git tag -a v0.1.0 -m "Benchmark dataset catalog snapshot v0.1.0 (nyc_tlc_yellow_2023, gh_archive_2024_01, wikimedia_pageviews_2024_01)"
 git push origin v0.1.0
+
+# Export metadata-only assets outside the repo and publish the Release
+uv run ltseq-datasets export-release-metadata --snapshot v0.1.0 --out /tmp/ltseq-datasets-v0.1.0-meta
+gh release create v0.1.0 /tmp/ltseq-datasets-v0.1.0-meta/* \
+  --title "v0.1.0 (metadata only)" \
+  --notes "Metadata-only snapshot release containing source URLs, tool versions, and SHA-256 digests of canonical Parquet v2 + ZSTD outputs. No dataset files are attached."
 ```

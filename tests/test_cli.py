@@ -126,3 +126,66 @@ def test_cli_materialize_verify_and_structured_errors(
     assert rc_ver == 0
     ver_out = json.loads(capsys.readouterr().out)
     assert ver_out["status"] == "ok"
+
+
+def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> None:
+    from ltseq_datasets import find_catalog_root, sha256_file
+
+    root = find_catalog_root()
+    out_dir = tmp_path / "release_bundle"
+    rc = main(
+        [
+            "export-release-metadata",
+            "--snapshot",
+            "v0.1.0",
+            "--out",
+            str(out_dir),
+            "--catalog-root",
+            str(root),
+            "--json",
+        ]
+    )
+    assert rc == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["status"] == "ok"
+    assert res["release_policy"] == "metadata_only"
+    assert res["contains_data_files"] is False
+
+    # Zero data files in release bundle.
+    exported = sorted(p.name for p in out_dir.iterdir())
+    assert exported == [
+        "SHA256SUMS.txt",
+        "gh_archive_2024_01.json",
+        "nyc_tlc_yellow_2023.json",
+        "release-metadata.json",
+        "snapshot.json",
+        "wikimedia_pageviews_2024_01.json",
+    ]
+    assert not any(name.endswith((".parquet", ".gz", ".csv")) for name in exported)
+
+    meta = json.loads((out_dir / "release-metadata.json").read_text(encoding="utf-8"))
+    assert meta["contains_data_files"] is False
+    assert meta["release_policy"] == "metadata_only"
+    ds_by_id = {d["dataset_id"]: d for d in meta["datasets"]}
+    assert set(ds_by_id) == {
+        "gh_archive_2024_01",
+        "nyc_tlc_yellow_2023",
+        "wikimedia_pageviews_2024_01",
+    }
+    for ds in ds_by_id.values():
+        assert ds["tool_versions"]["pyarrow"]
+        assert ds["sources"] and all(s["url"].startswith("https://") for s in ds["sources"])
+        for profile_name in ("small", "large"):
+            for variant_name in ("original", "ordered"):
+                out_info = ds["parquet_outputs"][profile_name][variant_name]
+                assert len(out_info["file_sha256"]) == 64
+                assert len(out_info["row_order_digest"]) == 64
+                assert len(out_info["row_multiset_digest"]) == 64
+
+    # Every line in SHA256SUMS.txt matches disk bytes.
+    sums_lines = (out_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").strip().splitlines()
+    assert len(sums_lines) == 5
+    for line in sums_lines:
+        expected_sha, filename = line.split("  ", 1)
+        actual_sha, _ = sha256_file(out_dir / filename)
+        assert actual_sha == expected_sha

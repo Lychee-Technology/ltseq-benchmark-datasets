@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from ltseq_datasets.errors import (
     ManifestError,
     ReasonCode,
 )
-from ltseq_datasets.hashing import canonical_manifest_digest
+from ltseq_datasets.hashing import canonical_manifest_digest, sha256_file
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SNAPSHOT_ID_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
@@ -760,4 +761,123 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
         "catalog_root": str(catalog_root),
         "snapshot_count": len(summary_snapshots),
         "snapshots": summary_snapshots,
+    }
+
+
+def build_release_metadata(catalog_root: Path, snapshot_id: str) -> dict[str, Any]:
+    """Build a deterministic metadata-only summary for a GitHub Release snapshot.
+
+    Contains source URLs, pinned source digests, tool versions, and expected
+    Parquet output SHA-256 / canonical digests — never dataset bytes.
+    """
+    snap_dir = catalog_root / "manifests" / "snapshots" / snapshot_id
+    index, snap_digest = load_snapshot(snap_dir)
+    datasets_out: list[dict[str, Any]] = []
+    for entry in index.datasets:
+        manifest, digest, _ = resolve_manifest(
+            catalog_root,
+            snapshot_id,
+            entry.dataset_id,
+            expected_manifest_digest=entry.manifest_digest,
+        )
+        parquet_outputs: dict[str, dict[str, dict[str, Any]]] = {}
+        for pname in sorted(manifest.profiles):
+            profile = manifest.profiles[pname]
+            parquet_outputs[pname] = {
+                vname: {
+                    "filename": v.filename,
+                    "row_count": v.row_count,
+                    "row_groups": v.row_groups,
+                    "size_bytes": v.size_bytes,
+                    "file_sha256": v.file_sha256,
+                    "row_order_digest": v.row_order_digest,
+                    "row_multiset_digest": v.row_multiset_digest,
+                }
+                for vname, v in sorted(profile.variants.items())
+            }
+        datasets_out.append(
+            {
+                "dataset_id": manifest.dataset_id,
+                "manifest_file": entry.manifest_file,
+                "manifest_digest": digest,
+                "tool_versions": dict(sorted(manifest.tool_versions.items())),
+                "sources": [
+                    {
+                        "source_id": s.source_id,
+                        "filename": s.filename,
+                        "url": s.url,
+                        "revision": s.revision,
+                        "size_bytes": s.size_bytes,
+                        "sha256": s.sha256,
+                        "format": s.format,
+                        "source_timestamp": s.source_timestamp,
+                    }
+                    for s in manifest.sources
+                ],
+                "parquet_outputs": parquet_outputs,
+            }
+        )
+    return {
+        "manifest_version": index.manifest_version,
+        "snapshot_id": index.snapshot_id,
+        "snapshot_digest": snap_digest,
+        "created_at": index.created_at,
+        "release_policy": "metadata_only",
+        "contains_data_files": False,
+        "datasets": datasets_out,
+    }
+
+
+def export_release_bundle(
+    catalog_root: Path,
+    snapshot_id: str,
+    out_dir: Path,
+) -> dict[str, Any]:
+    """Export a metadata-only release asset directory (manifests, metadata JSON, SHA256SUMS.txt).
+
+    Never writes or copies ``.parquet``, ``.gz``, or other dataset files.
+    """
+    snap_dir = catalog_root / "manifests" / "snapshots" / snapshot_id
+    index, snap_digest = load_snapshot(snap_dir)
+    metadata = build_release_metadata(catalog_root, snapshot_id)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    exported_names: list[str] = []
+
+    snap_dst = out_dir / "snapshot.json"
+    shutil.copy2(snap_dir / "snapshot.json", snap_dst)
+    exported_names.append(snap_dst.name)
+
+    for entry in index.datasets:
+        src_path = (snap_dir / entry.manifest_file).resolve()
+        dst_path = out_dir / Path(entry.manifest_file).name
+        shutil.copy2(src_path, dst_path)
+        exported_names.append(dst_path.name)
+
+    meta_path = out_dir / "release-metadata.json"
+    meta_path.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    exported_names.append(meta_path.name)
+
+    # Write SHA256SUMS.txt covering all metadata files in deterministic order.
+    sums_lines: list[str] = []
+    files_info: list[dict[str, Any]] = []
+    for name in sorted(set(exported_names)):
+        fpath = out_dir / name
+        digest, size = sha256_file(fpath)
+        sums_lines.append(f"{digest}  {name}")
+        files_info.append({"filename": name, "size_bytes": size, "sha256": digest})
+
+    sums_path = out_dir / "SHA256SUMS.txt"
+    sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+    sums_digest, sums_size = sha256_file(sums_path)
+    files_info.append({"filename": sums_path.name, "size_bytes": sums_size, "sha256": sums_digest})
+
+    return {
+        "status": "ok",
+        "release_policy": "metadata_only",
+        "contains_data_files": False,
+        "snapshot_id": index.snapshot_id,
+        "snapshot_digest": snap_digest,
+        "out_dir": str(out_dir),
+        "files": files_info,
     }

@@ -12,6 +12,7 @@ from ltseq_datasets.errors import DatasetCatalogError
 from ltseq_datasets.fetch import fetch_source
 from ltseq_datasets.hashing import canonical_manifest_digest
 from ltseq_datasets.manifest import (
+    export_release_bundle,
     find_catalog_root,
     list_snapshots,
     load_snapshot,
@@ -205,6 +206,20 @@ def _cmd_check_catalog(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export_release_metadata(args: argparse.Namespace) -> int:
+    root = _resolve_root(args.catalog_root)
+    result = export_release_bundle(root, args.snapshot, Path(args.out))
+    if args.json:
+        _emit(result, as_json=True)
+    else:
+        print(
+            f"Exported metadata-only release bundle for {result['snapshot_id']} to {result['out_dir']}"
+        )
+        for f in result["files"]:
+            print(f"  {f['sha256']}  {f['filename']} ({f['size_bytes']} bytes)")
+    return 0
+
+
 def _add_common_dataset_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("dataset_id", help="Dataset identifier (e.g. nyc_tlc_yellow_2023)")
     parser.add_argument(
@@ -271,6 +286,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--catalog-root", default=None)
     p_chk.add_argument("--json", action="store_true")
     p_chk.set_defaults(func=_cmd_check_catalog)
+
+    p_exp = sub.add_parser(
+        "export-release-metadata",
+        help="Export metadata-only GitHub Release assets (no data files)",
+    )
+    p_exp.add_argument(
+        "--snapshot", default=DEFAULT_SNAPSHOT, help=f"Snapshot ID (default: {DEFAULT_SNAPSHOT})"
+    )
+    p_exp.add_argument("--out", required=True, help="Output directory for metadata assets")
+    p_exp.add_argument("--catalog-root", default=None)
+    p_exp.add_argument("--json", action="store_true")
+    p_exp.set_defaults(func=_cmd_export_release_metadata)
 
     return parser
 

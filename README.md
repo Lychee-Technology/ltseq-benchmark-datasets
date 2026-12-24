@@ -70,6 +70,7 @@ Replace the dataset ID and `--expected-manifest-digest` to materialize `gh_archi
 | `ltseq-datasets materialize <dataset_id> --profile <name> [--offline] [--cache-dir DIR]` | Alias for `prepare` (preferred entry point for `#599`) |
 | `ltseq-datasets verify <dataset_id> --profile <name> [--cache-dir DIR]` | Re-verify cached prepared files against manifest digests and order rules |
 | `ltseq-datasets check-catalog [--json]` | Validate every snapshot index and dataset manifest offline |
+| `ltseq-datasets export-release-metadata --snapshot ID --out DIR [--json]` | Export metadata-only GitHub Release assets (source URLs, tool versions, Parquet SHA-256 digests; no data files) |
 
 Failure exit codes: `0` success, `2` missing/invalid/corrupted/mismatched data (emits `suppress_comparison: true` and machine-readable `reason_code` when `--json` is passed), `1` unexpected internal/CLI error.
 
