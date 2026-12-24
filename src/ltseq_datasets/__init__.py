@@ -1,5 +1,7 @@
 """Independently versioned public benchmark dataset catalog for LTSeq."""
 
+__version__ = "0.1.0"
+
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
@@ -65,8 +67,6 @@ from ltseq_datasets.verify import (
     verify_parquet_order,
     verify_variant_file,
 )
-
-__version__ = "0.1.0"
 
 __all__ = [
     "BoundaryStats",

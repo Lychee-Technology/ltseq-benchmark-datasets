@@ -203,14 +203,13 @@ def _hash_array(hasher: hashlib._Hash, arr: pa.Array) -> None:
         hasher.update(_zero_null_slots_fixed(arr, dtype.byte_width, memoryview(buf)))
         return
 
-    if pa.types.is_fixed_width(dtype) and not pa.types.is_decimal(dtype):
-        buf = arr.buffers()[1]
-        if buf is None:
-            return
-        hasher.update(_zero_null_slots_fixed(arr, dtype.byte_width, memoryview(buf)))
-        return
-
-    if pa.types.is_decimal(dtype):
+    if (
+        pa.types.is_integer(dtype)
+        or pa.types.is_temporal(dtype)
+        or pa.types.is_floating(dtype)
+        or pa.types.is_fixed_size_binary(dtype)
+        or pa.types.is_decimal(dtype)
+    ):
         buf = arr.buffers()[1]
         if buf is None:
             return

@@ -305,7 +305,7 @@ def compute_boundary_stats(table_or_path: pa.Table | Path, key_column: str) -> B
             boundary_density=0.0,
         )
 
-    arr = col.chunk(0)
+    arr = col if isinstance(col, pa.Array) else col.chunk(0)
     null_count = arr.null_count
     distinct_values = len(pc.unique(arr))
 
