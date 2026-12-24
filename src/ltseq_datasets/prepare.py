@@ -143,8 +143,8 @@ def _build_variant_sql(
     elif selection.strategy == "uniform_stride":
         assert selection.target_rows is not None
         target = selection.target_rows
-        total_row = con.execute(f"SELECT count(*) FROM ({union_sql}) AS _u").fetchone()
-        total_rows = int(total_row[0]) if total_row else 0
+        total_rows_res = con.sql(f"SELECT count(*) FROM ({union_sql}) AS _u").fetchall()
+        total_rows = int(total_rows_res[0][0]) if total_rows_res else 0
         if target >= total_rows:
             selected_sql = union_sql
         else:
@@ -306,7 +306,7 @@ def build_variant_table(
             con.register(view_name, tbl)
             queries.append(f"SELECT * FROM {view_name}")
         sql = _build_variant_sql(con, queries, columns, selection, ordering)
-        out = con.execute(sql).to_arrow_table()
+        out = con.sql(sql).to_arrow_table()
         return out.cast(original_schema)
     finally:
         con.close()

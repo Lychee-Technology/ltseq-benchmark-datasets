@@ -152,12 +152,12 @@ def validate_required_columns_sql(
     else:
         return
     checks = " OR ".join(f"{sql_quote_ident(col)} IS NULL" for col in req_cols)
-    bad_count = con.execute(f"SELECT count(*) FROM ({select_sql}) AS _s WHERE {checks}").fetchone()
-    if bad_count and bad_count[0] > 0:
+    rows = con.sql(f"SELECT count(*) FROM ({select_sql}) AS _s WHERE {checks}").fetchall()
+    if rows and rows[0][0] > 0:
         raise VerificationError(
             f"Malformed {source.format} record(s) in {source.source_id!r}: "
-            f"{bad_count[0]} row(s) missing required non-null field(s)",
-            details={"source_id": source.source_id, "null_required_rows": bad_count[0]},
+            f"{rows[0][0]} row(s) missing required non-null field(s)",
+            details={"source_id": source.source_id, "null_required_rows": rows[0][0]},
         )
 
 
@@ -167,7 +167,7 @@ def read_source_table(source: SourceFileSpec, path: Path) -> pa.Table:
     con = duckdb.connect()
     try:
         validate_required_columns_sql(con, source, sql)
-        tbl = con.execute(sql).to_arrow_table()
+        tbl = con.sql(sql).to_arrow_table()
     except duckdb.Error as exc:
         raise VerificationError(
             f"Failed to read {source.format} source {source.source_id!r} at {path}: {exc}",
