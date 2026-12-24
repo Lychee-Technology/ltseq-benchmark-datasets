@@ -39,22 +39,22 @@
     {
       "name": "domain_code",
       "arrow_type": "string",
-      "nullable": false
+      "nullable": true
     },
     {
       "name": "page_title",
       "arrow_type": "string",
-      "nullable": false
+      "nullable": true
     },
     {
       "name": "count_views",
       "arrow_type": "int64",
-      "nullable": false
+      "nullable": true
     },
     {
       "name": "response_size",
       "arrow_type": "int64",
-      "nullable": false
+      "nullable": true
     }
   ],
   "physical_layout": {
@@ -87,10 +87,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 1460531,
-          "file_sha256": "9e9efd03cf95675c4b4bfe5973308a472608c238062c174127a93b297a57d7c0",
-          "row_order_digest": "a3913d77fa651bf5cb8c02b2bcf0cb9817ca3a9f6eb0dbcd057a99100492722b",
-          "row_multiset_digest": "9b70215e77f699592ca8ef2d0c566a1bc391c416e7b02dcebca6cf37f83bb772",
+          "size_bytes": 1235107,
+          "file_sha256": "719c18c1973574dca96ec9e46b276991ce1a62bb24f952d500fc7e8835c4f811",
+          "row_order_digest": "df19452c2600ca7bc54b09ec0e30de5e548b3be9fafe3cd8b166a2c262a8157d",
+          "row_multiset_digest": "d2d878f0f3ae51a04b5807773f2a8da0bafbb60eb815db34a574dc51d5519467",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 100000,
@@ -129,10 +129,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 1528427,
-          "file_sha256": "8fafc5839de1d560f6c1c57ab9725ed93101dae3af9d76e533d78e08412a2d2a",
-          "row_order_digest": "1ac00994456b2a5adc7d0666e60733a9f2c6a7b8737bd31745ae3a6a43dc262f",
-          "row_multiset_digest": "9b70215e77f699592ca8ef2d0c566a1bc391c416e7b02dcebca6cf37f83bb772",
+          "size_bytes": 1322053,
+          "file_sha256": "77eaa0f39bc6b6032c56f43e44843557eab16bc18ad0d59eb894e99b8dbd0c80",
+          "row_order_digest": "c00e7860111611ab8b287f667c569711b88423b0402b54c327f8c95cbdf17905",
+          "row_multiset_digest": "d2d878f0f3ae51a04b5807773f2a8da0bafbb60eb815db34a574dc51d5519467",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 100000,
@@ -165,10 +165,10 @@
           },
           "row_count": 7753171,
           "row_groups": 119,
-          "size_bytes": 82621413,
-          "file_sha256": "4e6de5a4711f53c94640646f6b3fcb5e71eb8341e1e86db2526271af18eb6935",
-          "row_order_digest": "11efd0f0157796be144d64b23e21403f1d90b37f9732edc94ec33e379d492ded",
-          "row_multiset_digest": "db4c926845d79d8c11fdb35b4fecaa5619c7bff058ba6bab73b72cc33ca66c2c",
+          "size_bytes": 68370815,
+          "file_sha256": "eabcf77ddcf41ef9d0e14a9350615dd0f52661f034988e5df5b28c599e27ab8c",
+          "row_order_digest": "c089219fa2264369d752816ddfd51669aa7039b8b16f9a65b1d9d9e32da090b4",
+          "row_multiset_digest": "15e8cc1c8016d4f7fab97f349a5472a6746225a4e5a5c26679fa4e9de6c89b1d",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 7753171,
@@ -207,10 +207,10 @@
           },
           "row_count": 7753171,
           "row_groups": 119,
-          "size_bytes": 86757919,
-          "file_sha256": "046e2ab94682606573f16850d559edd660a6c3ae0c2ccd763b92eaeb438d3c99",
-          "row_order_digest": "b9fb876be7e3eb63e6a590931ba21ecbeead77ef2b27d9fa9aac1b788216d24d",
-          "row_multiset_digest": "db4c926845d79d8c11fdb35b4fecaa5619c7bff058ba6bab73b72cc33ca66c2c",
+          "size_bytes": 72735646,
+          "file_sha256": "251862fad733ee649620474623360c99a03f89147480c8362c9c13b0e8b2b109",
+          "row_order_digest": "a0a3cccc058b7db7d6cb59969b864de8d062b7069dfbbfc774e912c10b6550db",
+          "row_multiset_digest": "15e8cc1c8016d4f7fab97f349a5472a6746225a4e5a5c26679fa4e9de6c89b1d",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 7753171,
@@ -228,6 +228,7 @@
   "tool_versions": {
     "catalog_package": "0.1.0",
     "python": "3.13.18",
+    "duckdb": "2.0.1",
     "pyarrow": "27.0.0"
   }
 }

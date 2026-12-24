@@ -33,17 +33,17 @@
     {
       "name": "VendorID",
       "arrow_type": "int64",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "tpep_pickup_datetime",
       "arrow_type": "timestamp[us]",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "tpep_dropoff_datetime",
       "arrow_type": "timestamp[us]",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "passenger_count",
@@ -53,7 +53,7 @@
     {
       "name": "trip_distance",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "RatecodeID",
@@ -68,52 +68,52 @@
     {
       "name": "PULocationID",
       "arrow_type": "int64",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "DOLocationID",
       "arrow_type": "int64",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "payment_type",
       "arrow_type": "int64",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "fare_amount",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "extra",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "mta_tax",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "tip_amount",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "tolls_amount",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "improvement_surcharge",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "total_amount",
       "arrow_type": "double",
-      "nullable": true
+      "nullable": false
     },
     {
       "name": "congestion_surcharge",
@@ -156,10 +156,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 2088205,
-          "file_sha256": "b407ac8d44e9fcb705dfe1b8969b0f6fb67f14873955debc87fbbe52f101d384",
-          "row_order_digest": "96778d938162d52602b4ee3696164be01333858f1af4a87c0f619076a797a347",
-          "row_multiset_digest": "e0f9f56fe21eb4d4606b43110f7e0bde7a79b6414f1b6675f6ff65a2e92e6cab",
+          "size_bytes": 1841197,
+          "file_sha256": "9243c3ef7ae2e94e65019887a6403cee074c6e448007303032d90dfd4fafdf87",
+          "row_order_digest": "0f8d02b902847d8bc14ee815880d113c32189139a9beac283928534aaed9b85b",
+          "row_multiset_digest": "8437a6c7ad1ff2ea61cdbb65a0a2eb94636dd37298a524bb86f793f55e042464",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 100000,
@@ -210,10 +210,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 2123799,
-          "file_sha256": "badef3ba4ed8e53a3b836a790d1c906996aaf05c3d0a516bf0da082eec269b67",
-          "row_order_digest": "ce75d7cf3deb1bb42b7450bd115861c67f529c4fcabad32bcd01991dd361b3d2",
-          "row_multiset_digest": "e0f9f56fe21eb4d4606b43110f7e0bde7a79b6414f1b6675f6ff65a2e92e6cab",
+          "size_bytes": 1831864,
+          "file_sha256": "7f6999028124406fb6c8669d8394847b41d5fdcafd3fb5911c8a4fee39493df0",
+          "row_order_digest": "4b7dbebe89e77fd4366d73f700b5a1cf2dd3fd2ce60714bfe797721917e9150c",
+          "row_multiset_digest": "8437a6c7ad1ff2ea61cdbb65a0a2eb94636dd37298a524bb86f793f55e042464",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 100000,
@@ -246,10 +246,10 @@
           },
           "row_count": 3066766,
           "row_groups": 47,
-          "size_bytes": 50239072,
-          "file_sha256": "21cf82c1333805c88333605ab2be0569ff61f4bab2c2be8062acc11f567228a8",
-          "row_order_digest": "33f4de33ae6693a62a7fad045a4bdb872bbd44bd18606c2d37bba98fa8de2d6a",
-          "row_multiset_digest": "b7e8364caf92a5f4e45ab7e001631aa4609ef0c4639bb8b1dd1bd89a31157a6f",
+          "size_bytes": 51088609,
+          "file_sha256": "88d6d0d7a1491ac82463e5256d2f118985fb91d4633d4f96a2ea0987b6b3fad1",
+          "row_order_digest": "00ad2337c406eda6333f0fe9b13ac37ec95ab9c4f311f9cd12d70595a754acdb",
+          "row_multiset_digest": "1ebf3b73c794d8569480de84d29e35d84e94e12b56221d20b9ac2d3f26c02978",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 3066766,
@@ -300,10 +300,10 @@
           },
           "row_count": 3066766,
           "row_groups": 47,
-          "size_bytes": 57318433,
-          "file_sha256": "e0c2aa3737f75023bc5b8bb20bede7b141839b409eed6784466a2e025f446619",
-          "row_order_digest": "a7ebf56887484b3dc8ce2b8f2d96af1f65824e2d5d6612820bc71da3471302e6",
-          "row_multiset_digest": "b7e8364caf92a5f4e45ab7e001631aa4609ef0c4639bb8b1dd1bd89a31157a6f",
+          "size_bytes": 41164103,
+          "file_sha256": "3a6baba762a1d20e32bc4093a4c4af5bde779410d9c04e6159b66b94d2e1208a",
+          "row_order_digest": "ecd2730ea94dd8ac39e1d0cf57865fdf6a5e9c3c4a025fb793da86ec437e0da7",
+          "row_multiset_digest": "1ebf3b73c794d8569480de84d29e35d84e94e12b56221d20b9ac2d3f26c02978",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 3066766,
@@ -321,6 +321,7 @@
   "tool_versions": {
     "catalog_package": "0.1.0",
     "python": "3.13.18",
+    "duckdb": "2.0.1",
     "pyarrow": "27.0.0"
   }
 }

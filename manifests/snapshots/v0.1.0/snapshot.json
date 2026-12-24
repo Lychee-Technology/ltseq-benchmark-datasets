@@ -6,17 +6,17 @@
     {
       "dataset_id": "gh_archive_2024_01",
       "manifest_file": "gh_archive_2024_01.json",
-      "manifest_digest": "f3be953acb8f35161a5c6c0331b2697e0dde09a119dff7ee855cb0a91b8c43f7"
+      "manifest_digest": "9a051476a7e9d4cf243faaf0537581273ad3c0008007729c51f16bb27c7e5cdd"
     },
     {
       "dataset_id": "nyc_tlc_yellow_2023",
       "manifest_file": "nyc_tlc_yellow_2023.json",
-      "manifest_digest": "abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b"
+      "manifest_digest": "2df8662b939b3b9d4e97738b60abc17786548105937a70379cd055065fbb8290"
     },
     {
       "dataset_id": "wikimedia_pageviews_2024_01",
       "manifest_file": "wikimedia_pageviews_2024_01.json",
-      "manifest_digest": "2b47629e98a1adf3f3712f260c31b3707ccd8ff3dee96e5b61ce0002fb66b5ef"
+      "manifest_digest": "8cba7c3eeb86145f342752e3077014733d12ebbba2cdc270e3217d60e48c515d"
     }
   ]
 }
