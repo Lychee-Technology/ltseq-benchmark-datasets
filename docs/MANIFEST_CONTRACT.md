@@ -2,7 +2,7 @@
 
 This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `Lychee-Technology/ltseq#599` for **cross-version LTSeq performance comparison** (not cross-product comparison).
 
-All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed and converted during `prepare` / `materialize` by **DuckDB `2.0.1`** (with out-of-core disk spilling and optional `--mem-limit`) into canonical **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes. `tool_versions` pins `catalog_package`, `python`, `duckdb`, and `pyarrow`.
+All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed, converted, verified, and hashed by **DuckDB `2.0.1`** (sole runtime dependency, with out-of-core disk spilling and optional `--mem-limit`) into canonical **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes. `tool_versions` pins `catalog_package`, `python`, and `duckdb`.
 
 ## Schema & Immutability
 
@@ -34,8 +34,8 @@ Every materialized variant records three SHA-256 digests:
 | Field | Meaning |
 |---|---|
 | `file_sha256` | Exact SHA-256 of the Parquet file bytes on disk |
-| `row_order_digest` | Order-sensitive SHA-256 over `(schema, ordered rows)` in canonical 65,536-row batches (independent of Parquet row-group boundaries), with NULL slots zeroed, validity bitmaps repacked from bit 0, `-0.0` normalized to `+0.0`, and all NaN payloads normalized to a single canonical quiet NaN |
-| `row_multiset_digest` | Order-independent, multiplicity-preserving SHA-256 computed by canonicalizing floats, sorting by ALL columns ascending (`nulls_last`), then taking `row_order_digest` |
+| `row_order_digest` | Order-sensitive SHA-256 over canonical schema JSON + 65,536-row block SHA-256 digests computed by DuckDB (`preserve_insertion_order=true`, independent of Parquet row-group boundaries), normalizing `-0.0`→`+0.0` and all `NaN` bit patterns to `'V:NaN'` |
+| `row_multiset_digest` | Order-independent, multiplicity-preserving SHA-256 computed by sorting canonical per-row SHA-256 hashes ascending in DuckDB (out-of-core spill-safe), chunking into 65,536-row blocks, and hashing the block digests with schema |
 
 For profiles offering both `original` and `ordered` variants, manifest validation and runtime verification both enforce:
 - identical Arrow schema,
