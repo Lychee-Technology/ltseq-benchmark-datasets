@@ -174,7 +174,7 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
     }
     for ds in ds_by_id.values():
         assert ds["tool_versions"]["duckdb"]
-        assert ds["tool_versions"]["pyarrow"]
+        assert "pyarrow" not in ds["tool_versions"]
         assert ds["sources"] and all(
             s["url"].startswith("https://") and len(s["sha256"]) == 64 for s in ds["sources"]
         )

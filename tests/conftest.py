@@ -1,4 +1,4 @@
-"""Shared offline fixtures for ltseq-benchmark-datasets tests."""
+"""Shared offline fixtures for ltseq-benchmark-datasets (pure DuckDB, zero pyarrow)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
+import duckdb
 import pytest
 
 from ltseq_datasets import (
@@ -17,36 +16,45 @@ from ltseq_datasets import (
     PhysicalLayoutSpec,
     SelectionSpec,
     SortKeySpec,
-    build_variant_table,
+    SourceFileSpec,
     canonical_manifest_digest,
     compute_boundary_stats,
     compute_row_multiset_digest,
     compute_row_order_digest,
+    materialize_variant_with_duckdb,
+    read_parquet_metadata,
     sha256_file,
     tool_versions,
-    write_canonical_parquet,
 )
 
 
-def make_sample_table() -> pa.Table:
-    """Create a deterministic table exercising NULLs, floats (-0.0/NaN), strings, and ties."""
-    return pa.table(
-        {
-            "grp": pa.array([2, 1, None, 2, 1, 1, None, 3, 2, 1, 3, 2], type=pa.int64()),
-            "ts": pa.array(
-                [20, 10, 5, 20, 10, 30, 15, 40, 20, 10, 40, None],
-                type=pa.int64(),
-            ),
-            "val": pa.array(
-                [1.5, -0.0, float("nan"), 1.5, 0.0, None, 2.5, 3.0, 1.5, 0.0, float("nan"), 4.0],
-                type=pa.float64(),
-            ),
-            "label": pa.array(
-                ["b", "a", "x", "b", "a", "c", None, "d", "b", "a", "e", "f"],
-                type=pa.string(),
-            ),
-        }
-    )
+def write_sample_parquet(dest: Path) -> Path:
+    """Create a deterministic Parquet file exercising NULLs, floats (-0.0/NaN), strings, and ties."""
+    con = duckdb.connect()
+    try:
+        con.execute(
+            f"""
+            COPY (
+                SELECT * FROM (VALUES
+                    (2::BIGINT, 20::BIGINT, 1.5::DOUBLE, 'b'::VARCHAR),
+                    (1::BIGINT, 10::BIGINT, -0.0::DOUBLE, 'a'::VARCHAR),
+                    (NULL::BIGINT, 5::BIGINT, CAST('nan' AS DOUBLE), 'x'::VARCHAR),
+                    (2::BIGINT, 20::BIGINT, 1.5::DOUBLE, 'b'::VARCHAR),
+                    (1::BIGINT, 10::BIGINT, 0.0::DOUBLE, 'a'::VARCHAR),
+                    (1::BIGINT, 30::BIGINT, NULL::DOUBLE, 'c'::VARCHAR),
+                    (NULL::BIGINT, 15::BIGINT, 2.5::DOUBLE, NULL::VARCHAR),
+                    (3::BIGINT, 40::BIGINT, 3.0::DOUBLE, 'd'::VARCHAR),
+                    (2::BIGINT, 20::BIGINT, 1.5::DOUBLE, 'b'::VARCHAR),
+                    (1::BIGINT, 10::BIGINT, 0.0::DOUBLE, 'a'::VARCHAR),
+                    (3::BIGINT, 40::BIGINT, CAST('nan' AS DOUBLE), 'e'::VARCHAR),
+                    (2::BIGINT, NULL::BIGINT, 4.0::DOUBLE, 'f'::VARCHAR)
+                ) AS t(grp, ts, val, label)
+            ) TO '{dest}' (FORMAT PARQUET, PARQUET_VERSION V2, COMPRESSION ZSTD, ROW_GROUP_SIZE 4)
+            """
+        )
+    finally:
+        con.close()
+    return dest
 
 
 class _FixtureHandler(http.server.BaseHTTPRequestHandler):
@@ -72,9 +80,7 @@ class _FixtureHandler(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture()
 def sample_parquet_bytes(tmp_path: Path) -> bytes:
-    tbl = make_sample_table()
-    src = tmp_path / "fixture_src.parquet"
-    pq.write_table(tbl, src)
+    src = write_sample_parquet(tmp_path / "fixture_src.parquet")
     return src.read_bytes()
 
 
@@ -113,7 +119,15 @@ def synthetic_catalog(tmp_path: Path, local_server):
     raw_file = tmp_path / "raw_for_manifest.parquet"
     raw_file.write_bytes(raw_bytes)
     raw_sha, raw_size = sha256_file(raw_file)
-    raw_table = pq.read_table(raw_file)
+    src_spec = SourceFileSpec(
+        source_id="fixture_src",
+        filename="fixture.parquet",
+        url=f"{base_url}/good.parquet",
+        revision="rev-1",
+        size_bytes=raw_size,
+        sha256=raw_sha,
+        format="parquet",
+    )
 
     layout = PhysicalLayoutSpec(
         format="parquet",
@@ -140,12 +154,13 @@ def synthetic_catalog(tmp_path: Path, local_server):
     for vname, ordering in (("original", source_ord), ("ordered", sorted_ord)):
         filename = f"fixture_{vname}.parquet"
         dest = build_dir / vname / filename
-        vtable = build_variant_table([raw_table], selection, ordering)
-        write_canonical_parquet(vtable, dest, layout, row_group_size=4)
+        materialize_variant_with_duckdb(
+            [(src_spec, raw_file)], selection, ordering, layout, 4, dest
+        )
         fsha, fsize = sha256_file(dest)
-        pf = pq.ParquetFile(dest)
+        num_rows, num_rgs, _, schema = read_parquet_metadata(dest)
         if out_schema is None:
-            out_schema = pf.schema_arrow
+            out_schema = schema
         variants[vname] = {
             "filename": filename,
             "ordering": {
@@ -154,8 +169,8 @@ def synthetic_catalog(tmp_path: Path, local_server):
                 "null_order": ordering.null_order,
                 "tie_breaker": ordering.tie_breaker,
             },
-            "row_count": pf.metadata.num_rows,
-            "row_groups": pf.num_row_groups,
+            "row_count": num_rows,
+            "row_groups": num_rgs,
             "size_bytes": fsize,
             "file_sha256": fsha,
             "row_order_digest": compute_row_order_digest(dest),
@@ -183,20 +198,20 @@ def synthetic_catalog(tmp_path: Path, local_server):
         },
         "sources": [
             {
-                "source_id": "fixture_src",
-                "filename": "fixture.parquet",
-                "url": f"{base_url}/good.parquet",
-                "revision": "rev-1",
-                "size_bytes": raw_size,
-                "sha256": raw_sha,
-                "format": "parquet",
+                "source_id": src_spec.source_id,
+                "filename": src_spec.filename,
+                "url": src_spec.url,
+                "revision": src_spec.revision,
+                "size_bytes": src_spec.size_bytes,
+                "sha256": src_spec.sha256,
+                "format": src_spec.format,
                 "etag": None,
                 "last_modified": None,
             }
         ],
         "schema": [
-            {"name": f.name, "arrow_type": str(f.type), "nullable": f.nullable}
-            for f in (out_schema or raw_table.schema)
+            {"name": c.name, "arrow_type": c.arrow_type, "nullable": c.nullable}
+            for c in (out_schema or ())
         ],
         "physical_layout": {
             "format": layout.format,

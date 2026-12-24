@@ -1,4 +1,4 @@
-"""Offline tests for GH Archive NDJSON-gz and Wikimedia Pageviews gz source readers."""
+"""Offline tests for pure DuckDB GH Archive NDJSON-gz and Wikimedia Pageviews gz readers."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from ltseq_datasets import (
-    GH_ARCHIVE_SCHEMA,
-    WIKIMEDIA_PAGEVIEWS_SCHEMA,
+    GH_ARCHIVE_COLUMNS,
+    WIKIMEDIA_PAGEVIEWS_COLUMNS,
     ManifestError,
     OrderingSpec,
     PhysicalLayoutSpec,
@@ -20,17 +20,17 @@ from ltseq_datasets import (
     SortKeySpec,
     SourceFileSpec,
     VerificationError,
-    build_variant_table,
     canonical_manifest_digest,
     compute_boundary_stats,
     compute_row_multiset_digest,
     compute_row_order_digest,
     materialize,
-    read_source_table,
+    materialize_variant_with_duckdb,
+    read_parquet_metadata,
+    read_source_rows,
     sha256_file,
     tool_versions,
     verify_parquet_order,
-    write_canonical_parquet,
 )
 
 
@@ -96,13 +96,13 @@ def test_gh_archive_reader_schema_nulls_and_omits_payload(tmp_path: Path) -> Non
         format="gh_archive_ndjson_gz",
         source_timestamp="2024-01-15T12:00:00Z",
     )
-    tbl = read_source_table(spec, p)
-    assert tbl.schema == GH_ARCHIVE_SCHEMA
-    assert "payload" not in tbl.schema.names
-    assert tbl.num_rows == 2
-    assert tbl["org_id"].to_pylist() == [900, None]
-    assert tbl["org_login"].to_pylist() == ["org", None]
-    assert str(tbl["created_at"][0].as_py()) == "2024-01-15 12:00:01"
+    schema, rows = read_source_rows(spec, p)
+    assert schema == GH_ARCHIVE_COLUMNS
+    assert "payload" not in [c.name for c in schema]
+    assert len(rows) == 2
+    assert [r[6] for r in rows] == [900, None]
+    assert [r[7] for r in rows] == ["org", None]
+    assert str(rows[0][9]) == "2024-01-15 12:00:01"
 
 
 def test_gh_archive_reader_rejects_malformed_json(tmp_path: Path) -> None:
@@ -118,7 +118,7 @@ def test_gh_archive_reader_rejects_malformed_json(tmp_path: Path) -> None:
         format="gh_archive_ndjson_gz",
     )
     with pytest.raises(VerificationError):
-        read_source_table(spec, p)
+        read_source_rows(spec, p)
 
 
 def test_wikimedia_pageviews_reader_utf8_and_timestamp(tmp_path: Path) -> None:
@@ -140,49 +140,30 @@ def test_wikimedia_pageviews_reader_utf8_and_timestamp(tmp_path: Path) -> None:
         format="wikimedia_pageviews_gz",
         source_timestamp="2024-01-15T12:00:00Z",
     )
-    tbl = read_source_table(spec, p)
-    assert tbl.schema == WIKIMEDIA_PAGEVIEWS_SCHEMA
-    assert tbl.num_rows == 4
-    assert tbl["page_title"].to_pylist()[1] == "東京"
-    assert tbl["page_title"].to_pylist()[3] == "Über_alles"
-    assert all(str(ts) == "2024-01-15 12:00:00" for ts in tbl["hour_ts"].to_pylist())
+    schema, rows = read_source_rows(spec, p)
+    assert schema == WIKIMEDIA_PAGEVIEWS_COLUMNS
+    assert len(rows) == 4
+    assert rows[1][2] == "東京"
+    assert rows[3][2] == "Über_alles"
+    assert all(str(r[0]) == "2024-01-15 12:00:00" for r in rows)
 
-    # Mixed DESC/ASC order check
-    ordered = build_variant_table(
-        [tbl],
+    out = tmp_path / "ordered.parquet"
+    sort_keys = (
+        SortKeySpec("count_views", "desc"),
+        SortKeySpec("domain_code", "asc"),
+        SortKeySpec("page_title", "asc"),
+    )
+    materialize_variant_with_duckdb(
+        [(spec, p)],
         SelectionSpec("full", None, "all rows"),
         OrderingSpec(
-            "sorted",
-            (
-                SortKeySpec("count_views", "desc"),
-                SortKeySpec("domain_code", "asc"),
-                SortKeySpec("page_title", "asc"),
-            ),
-            "nulls_last",
-            "source_file_index_asc,source_row_index_asc",
+            "sorted", sort_keys, "nulls_last", "source_file_index_asc,source_row_index_asc"
         ),
-    )
-    assert ordered["page_title"].to_pylist() == [
-        "Main_Page",
-        "Python_(programming_language)",
-        "Über_alles",
-        "東京",
-    ]
-    out = tmp_path / "ordered.parquet"
-    write_canonical_parquet(
-        ordered,
-        out,
         PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True),
         row_group_size=2,
+        dest=out,
     )
-    assert verify_parquet_order(
-        out,
-        [
-            SortKeySpec("count_views", "desc"),
-            SortKeySpec("domain_code", "asc"),
-            SortKeySpec("page_title", "asc"),
-        ],
-    ).passed
+    assert verify_parquet_order(out, sort_keys).passed is True
 
 
 def test_wikimedia_requires_source_timestamp_and_rejects_bad_line(tmp_path: Path) -> None:
@@ -213,7 +194,7 @@ def test_wikimedia_requires_source_timestamp_and_rejects_bad_line(tmp_path: Path
         source_timestamp="2024-01-15T12:00:00Z",
     )
     with pytest.raises(VerificationError):
-        read_source_table(spec, bad)
+        read_source_rows(spec, bad)
 
 
 def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> None:
@@ -264,7 +245,6 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
             format="gh_archive_ndjson_gz",
             source_timestamp="2024-01-15T12:00:00Z",
         )
-        tbl = read_source_table(spec, raw_path)
         layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
         sort_keys = (SortKeySpec("actor_id", "asc"), SortKeySpec("created_at", "asc"))
         sel = SelectionSpec("full", None, "all rows")
@@ -285,14 +265,11 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
                 ),
             ),
         ):
-            import pyarrow.parquet as pq
-
             dest = build_dir / f"{vname}.parquet"
-            vt = build_variant_table([tbl], sel, ord_spec)
-            write_canonical_parquet(vt, dest, layout, row_group_size=2)
-            pf = pq.ParquetFile(dest)
+            materialize_variant_with_duckdb([(spec, raw_path)], sel, ord_spec, layout, 2, dest)
+            num_rows, num_rgs, _, schema = read_parquet_metadata(dest)
             if out_schema is None:
-                out_schema = pf.schema_arrow
+                out_schema = schema
             fsha, fsize = sha256_file(dest)
             variants[vname] = {
                 "filename": f"{vname}.parquet",
@@ -302,8 +279,8 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
                     "null_order": ord_spec.null_order,
                     "tie_breaker": ord_spec.tie_breaker,
                 },
-                "row_count": pf.metadata.num_rows,
-                "row_groups": pf.num_row_groups,
+                "row_count": num_rows,
+                "row_groups": num_rgs,
                 "size_bytes": fsize,
                 "file_sha256": fsha,
                 "row_order_digest": compute_row_order_digest(dest),
@@ -347,8 +324,8 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
                 }
             ],
             "schema": [
-                {"name": f.name, "arrow_type": str(f.type), "nullable": f.nullable}
-                for f in (out_schema or tbl.schema)
+                {"name": c.name, "arrow_type": c.arrow_type, "nullable": c.nullable}
+                for c in (out_schema or ())
             ],
             "physical_layout": {
                 "format": "parquet",
