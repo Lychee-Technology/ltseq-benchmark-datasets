@@ -4,18 +4,21 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 
 ## v0.1.0 (Initial Snapshot)
 
-- **Status**: Manifests and tooling delivered in PR; Git tag `v0.1.0` to be created on `main` after merge.
+- **Status**: Manifests and tooling delivered in PR #2; Git tag `v0.1.0` to be created on `main` after merge.
 - **Catalog tooling**: `ltseq-benchmark-datasets` `0.1.0` (Python `3.13.18`, PyArrow `27.0.0`).
-- **Onboarded dataset**: `nyc_tlc_yellow_2023` (NYC TLC Yellow Taxi Trip Records, January 2023)
-  - Canonical manifest digest: `abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b`
-  - Upstream source: `https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2023-01.parquet` (`47,673,370` bytes, SHA-256 `32df6f67578fa86c484a6b5ef23a5281992ff085521082340b0f9e5889e9a572`, `Last-Modified: Mon, 20 Mar 2023 20:46:51 GMT`)
-  - Profiles:
-    - `small`: `100,000` rows (`uniform_stride`), `row_group_size=16,384` (7 row groups), `original` + `ordered` variants
-    - `large`: `3,066,766` rows (`full`), `row_group_size=65,536` (47 row groups), `original` + `ordered` variants
+- **Supported source formats**: `parquet`, `gh_archive_ndjson_gz` (10-column metadata-only), `wikimedia_pageviews_gz` (5-column UTF-8).
+- **Onboarded public datasets (all `public_real`, anonymous HTTPS, no NonCommercial restrictions)**:
+  1. **`nyc_tlc_yellow_2023`** — NYC TLC Yellow Taxi Trip Records, Jan 2023 (`3,066,766` rows, `47.7 MB` Parquet)
+     - Canonical manifest digest: `abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b`
+  2. **`gh_archive_2024_01`** — GH Archive public GitHub event stream, `2024-01-15 12:00–15:59 UTC` (`1,093,939` rows across 4 hourly `.json.gz` files, `527.8 MB` compressed, metadata-only)
+     - Canonical manifest digest: `f3be953acb8f35161a5c6c0331b2697e0dde09a119dff7ee855cb0a91b8c43f7`
+  3. **`wikimedia_pageviews_2024_01`** — Wikimedia Analytics hourly pageviews, `2024-01-15 12:00 UTC` (`7,753,171` rows, `65.7 MB` compressed, **CC0 1.0**)
+     - Canonical manifest digest: `2b47629e98a1adf3f3712f260c31b3707ccd8ff3dee96e5b61ce0002fb66b5ef`
+- **Removed sources**: ClickBench `hits` removed due to `CC BY-NC-SA 4.0` (NonCommercial) conflict.
+- **Survey added**: [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) covering all 327 NYC TLC files (`2020-01`..`2026-10`, 42.14 GB, 1.85B rows) and schema breaks.
 - **Verification**:
-  - Verified identical schema (19 columns), `row_count`, and `row_multiset_digest` between `original` and `ordered` variants for both profiles.
-  - Verified physical sort order across intra-row-group and cross-row-group seams with `nulls_last` semantics.
-  - Verified clean HTTPS fetch, SHA-256 check, offline cache replay (`fetch=0.0`), and failure modes (corrupted raw/prepared cache, changed upstream bytes, HTTP 503 / refused connection, missing offline cache, manifest digest mismatch).
+  - Every dataset provides `small` (`100,000`-row `uniform_stride`, `row_group_size=16,384`) and `large` (`full`, `row_group_size=65,536`) profiles in both `original` and `ordered` variants.
+  - Verified identical schema, `row_count`, and `row_multiset_digest` between `original` and `ordered` variants, physical sort order (`nulls_last`, intra-RG + cross-RG seams), offline replay, and structured failure handling.
 
 ### Post-merge Tagging Command
 
@@ -24,6 +27,6 @@ After merging to `main`, create the independent snapshot tag:
 ```bash
 git checkout main
 git pull --ff-only
-git tag -a v0.1.0 -m "Benchmark dataset catalog snapshot v0.1.0 (nyc_tlc_yellow_2023)"
+git tag -a v0.1.0 -m "Benchmark dataset catalog snapshot v0.1.0 (nyc_tlc_yellow_2023, gh_archive_2024_01, wikimedia_pageviews_2024_01)"
 git push origin v0.1.0
 ```

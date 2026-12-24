@@ -8,6 +8,7 @@ This document specifies the interface between `ltseq-benchmark-datasets` and con
 - Snapshots live under `manifests/snapshots/<snapshot_id>/` (e.g., `v0.1.0`), each containing:
   - `snapshot.json`: lists every dataset manifest in the snapshot and pins its canonical `manifest_digest`.
   - `<dataset_id>.json`: complete dataset manifest (`manifest_version: 1`, `category: "public_real"`, provenance, pinned upstream sources, exact Arrow schema, canonical physical layout, profiles, variants, boundary stats, and tool versions).
+- Supported upstream `sources[].format` values: `parquet`, `gh_archive_ndjson_gz` (projects 10 metadata-only columns, stripping `payload`), and `wikimedia_pageviews_gz` (5-column UTF-8; requires ISO-8601 UTC `source_timestamp`).
 - Released snapshots are **immutable**. Any change to upstream source bytes, selection, ordering, layout, or schema requires a new snapshot directory.
 
 ## Canonical Manifest Digest

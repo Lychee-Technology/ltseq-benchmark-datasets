@@ -1,27 +1,24 @@
 # Source Evaluation
 
-Issue `Lychee-Technology/ltseq-benchmark-datasets#1` asked to evaluate three candidate public dataset sources for provenance, use terms, and anonymous automated download before onboarding.
+Issue `Lychee-Technology/ltseq-benchmark-datasets#1` asked to evaluate candidate public dataset sources for provenance, use terms, and anonymous automated download before onboarding.
 
-## Comparison Summary
+## Selected Datasets (`v0.1.0`)
 
-| Source | Publisher / Provenance | Access & Size | License / Terms | Decision |
+| Dataset ID | Publisher / Provenance | Format & Raw Size | License / Terms | Benchmark Role |
 |---|---|---|---|---|
-| **NYC TLC Yellow Taxi (`yellow_tripdata_2023-01.parquet`)** | Authoritative publisher: NYC Taxi and Limousine Commission (TLC) via official CloudFront distribution linked from `nyc.gov` | Anonymous HTTPS, `47,673,370` bytes (~45.5 MiB), HTTP 200, `accept-ranges: bytes`, `Last-Modified: Mon, 20 Mar 2023 20:46:51 GMT` | NYC Open Data (Local Law 11 of 2012) & [NYC.gov Terms of Use](https://www.nyc.gov/home/terms-of-use.page); no registration; TLC disclaimer recorded | **Selected** for `v0.1.0` |
-| **Hugging Face `ananttripathiak/NYC-TAXI-Parquet-Dataframe`** | Unofficial third-party repack (commit `d1e1dec271b4f93755b02eaeb4fdc9c9d48cb530`) | Anonymous HTTPS, `2023-1.parquet` is `75,427,034` bytes (+58% larger than official TLC file!) | README contains only `license: mit` frontmatter with no attribution, provenance, or data lineage | **Rejected** — use official TLC publisher directly |
-| **ClickBench `hits`** (`hits.parquet` / `athena_partitioned/hits_0.parquet`) | ClickHouse / Yandex Metrica anonymized web analytics traffic | Anonymous HTTPS, monolithic `hits.parquet` is `14,779,976,446` bytes (~13.8 GiB); `hits_0.parquet` is `122,446,530` bytes (~116.8 MiB) | [CC BY-NC-SA 4.0](https://github.com/ClickHouse/ClickBench/blob/main/LICENSE) (**NonCommercial** + ShareAlike) | **Deferred** pending maintainer sign-off on NonCommercial terms |
+| **`nyc_tlc_yellow_2023`** | Authoritative publisher: NYC Taxi and Limousine Commission (TLC), `yellow_tripdata_2023-01.parquet` | Parquet, `47.7 MB` (anonymous HTTPS, HTTP 200) | NYC Open Data (Local Law 11 of 2012) & [NYC.gov Terms of Use](https://www.nyc.gov/home/terms-of-use.page); no registration; TLC disclaimer recorded | Tabular numeric/timestamp trips, tail NULLs (2.34%), long ordered runs. See [NYC_TLC_2020_2026_SURVEY.md](NYC_TLC_2020_2026_SURVEY.md) for 2020–2026 survey |
+| **`gh_archive_2024_01`** | GH Archive (public GitHub Events timeline), `2024-01-15-{12..15}.json.gz` | `gh_archive_ndjson_gz` → 10-col metadata-only Parquet, `527.8 MB` raw compressed (4 hrs) | GH Archive code MIT / docs CC-BY-4.0; no NonCommercial restriction; `payload` stripped (no code snippets or commit emails) | Ordered event stream replacing ClickBench `hits`: sessionization, pattern funnels, high-cardinality actor/repo strings, ~78% NULL `org` fields, skewed bot runs |
+| **`wikimedia_pageviews_2024_01`** | Wikimedia Foundation Analytics, `pageviews-20240115-120000.gz` | `wikimedia_pageviews_gz` → 5-col Parquet, `65.7 MB` raw compressed (`7.75M` rows) | **CC0 1.0 Universal** (Public Domain dedication — zero NC/SA restrictions) | Ultra-high-cardinality multilingual UTF-8 strings, mixed `DESC`/`ASC` order verification, extreme Zipfian tail runs (4.58M rows at `count_views=1`) |
 
-## Key Findings
+## Rejected / Removed Sources
 
-1. **NYC TLC Official vs Hugging Face Mirror**:
-   - The official `yellow_tripdata_2023-01.parquet` file is directly linked on `https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page`, downloads anonymously in `<1s` from CloudFront, and has an exact verifiable SHA-256 (`32df6f67578fa86c484a6b5ef23a5281992ff085521082340b0f9e5889e9a572`).
-   - The Hugging Face mirror's `trip_records/2023-1.parquet` is 75.4 MB vs 47.7 MB (58% larger), has an empty README, and applies a blanket `license: mit` tag without legal basis to upstream NYC TLC data. Using the authoritative publisher eliminates unnecessary repack risk and saves bandwidth.
-   - Note on NULL placement: all `71,743` rows with NULL values in `passenger_count`, `RatecodeID`, `store_and_fwd_flag`, `congestion_surcharge`, and `airport_fee` occur at the very end of the file (row indices `2,995,023..3,066,765`). See [METHODOLOGY.md](METHODOLOGY.md) for why we chose `uniform_stride` sampling for the `small` profile.
+| Source | Publisher / Location | License / Terms | Reason Rejected / Removed |
+|---|---|---|---|
+| **ClickBench `hits`** (`hits.parquet` / `hits_0.parquet`) | ClickHouse / Yandex Metrica | [CC BY-NC-SA 4.0](https://github.com/ClickHouse/ClickBench/blob/main/LICENSE) (**NonCommercial** + ShareAlike) | **Removed from catalog.** The NonCommercial restriction conflicts with commercial use by `Lychee Technology Inc.` and MIT downstream users of `ltseq`. Replaced by `gh_archive_2024_01` + `wikimedia_pageviews_2024_01` |
+| **Hugging Face `ananttripathiak/NYC-TAXI-Parquet-Dataframe`** | Unofficial third-party repack (`d1e1dec271b4f93755b02eaeb4fdc9c9d48cb530`) | README contains only `license: mit` frontmatter with no provenance/lineage | **Rejected.** Unofficial repack (+58% larger than official TLC `2023-01` file: 75.4 MB vs 47.7 MB); use authoritative NYC TLC CloudFront URL directly |
 
-2. **ClickBench `hits` (Ordered Event Stream Candidate)**:
-   - ClickBench remains valuable for ordered event-stream benchmarking and historical continuity with `LTSeq`'s existing `benchmarks/prepare_data.py` / `benchmarks/bench_vs.py`.
-   - However, ClickBench's repository license is **CC BY-NC-SA 4.0**, which includes a **NonCommercial** restriction. Because `ltseq-benchmark-datasets` is owned by a commercial organization (`Lychee-Technology`), onboarding ClickBench into this catalog requires an explicit maintainer legal/policy decision.
-   - Until then, existing local ClickBench scripts inside `Lychee-Technology/ltseq` remain available for internal historical continuity, reported separately.
-   - If approved in a future snapshot (`v0.2.0`), prefer the partitioned `hits_0.parquet` (`122 MB`) for automated CI/runner tests alongside the full monolithic source.
+## Notes on Other Evaluated Sources
 
-3. **Synthetic / Generated Cases**:
-   - Controlled edge-case datasets (such as `benchmarks/boundary_inputs.py` for `#597`) remain in `Lychee-Technology/ltseq` and are explicitly disallowed from this catalog (`category` must be `"public_real"`).
+- **Synthetic / Controlled Edge Cases** (including `TPC-H` and `benchmarks/boundary_inputs.py`): Kept outside this catalog (in `Lychee-Technology/ltseq`) and reported separately. This catalog enforces `category: "public_real"`.
+- **TPC-H / TPC-DS**: Synthetic OLAP benchmarks. Recommended direction (outside this repo, in `ltseq#603`): use TPC-H via `tpchgen-rs`/DuckDB for joins/semi/anti/agg and label any published results *TPC-H-derived* per TPC Fair Use Policy. TPC-DS is low priority due to schema/query complexity.
+- **`db-benchmarks/db-benchmarks`**: **AGPL-3.0** PHP/Docker framework for server-based databases/search engines (Manticore/ES/ClickHouse). Framework code is not reused; only general methodology ideas (CV stopping, cache isolation, frequency pinning) are noted for LTSeq.
