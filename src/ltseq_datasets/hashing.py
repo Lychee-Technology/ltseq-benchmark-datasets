@@ -10,8 +10,6 @@ from typing import Any
 
 import duckdb
 
-from ltseq_datasets.readers import read_parquet_metadata, sql_quote_ident, sql_quote_str
-
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
     """Compute SHA-256 hex digest and total byte size of a file on disk."""
@@ -41,6 +39,8 @@ def canonical_manifest_digest(obj: Any) -> str:
 
 def _canonical_col_expr(name: str, arrow_type: str) -> str:
     """Build a canonical DuckDB SQL string expression for one column value."""
+    from ltseq_datasets.readers import sql_quote_ident
+
     ident = sql_quote_ident(name)
     t = arrow_type.lower()
     if t in ("double", "float", "float32", "float64"):
@@ -92,6 +92,8 @@ def compute_row_order_digest(
     row-group boundaries or compression settings. Normalizes ``-0.0`` to ``+0.0``
     and all ``NaN`` bit patterns to a single canonical ``NaN``.
     """
+    from ltseq_datasets.readers import read_parquet_metadata, sql_quote_str
+
     num_rows, _, _, schema = read_parquet_metadata(path)
     hasher = hashlib.sha256()
     _hash_schema(hasher, schema)
@@ -135,6 +137,8 @@ def compute_row_multiset_digest(
     sorts all row hashes ascending (out-of-core spill-safe), chunks into
     ``batch_size`` blocks, and hashes the ordered block digests with schema.
     """
+    from ltseq_datasets.readers import read_parquet_metadata, sql_quote_str
+
     num_rows, _, _, schema = read_parquet_metadata(path)
     hasher = hashlib.sha256()
     _hash_schema(hasher, schema)
