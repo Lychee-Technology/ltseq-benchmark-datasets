@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import pyarrow as pa
 
 from ltseq_datasets import __version__
 from ltseq_datasets.errors import (
@@ -53,7 +52,6 @@ def tool_versions() -> dict[str, str]:
         "catalog_package": __version__,
         "python": platform.python_version(),
         "duckdb": duckdb.__version__,
-        "pyarrow": pa.__version__,
     }
 
 
@@ -268,7 +266,7 @@ def receipt_path(
     )
 
 
-def select_indices(total_rows: int, selection: SelectionSpec) -> pa.Array | None:
+def select_indices(total_rows: int, selection: SelectionSpec) -> list[int] | None:
     """Return row indices selected by ``selection``, or ``None`` for ``full``."""
     if selection.strategy == "full":
         return None
@@ -277,43 +275,12 @@ def select_indices(total_rows: int, selection: SelectionSpec) -> pa.Array | None
         target = selection.target_rows
         if target >= total_rows:
             return None
-        return pa.array(
-            [(i * total_rows) // target for i in range(target)],
-            type=pa.int64(),
-        )
+        return [(i * total_rows) // target for i in range(target)]
     raise ManifestError(f"Unsupported selection strategy {selection.strategy!r}")
 
 
-def build_variant_table(
-    raw_tables: Sequence[pa.Table],
-    selection: SelectionSpec,
-    ordering: OrderingSpec,
-) -> pa.Table:
-    """Apply deterministic selection and ordering to Arrow tables via DuckDB.
-
-    Preserves the exact input column schema (drops internal tie-breaker columns).
-    """
-    if not raw_tables:
-        raise ValueError("raw_tables must not be empty")
-
-    original_schema = raw_tables[0].schema
-    columns = original_schema.names
-    con = _connect_duckdb()
-    try:
-        queries: list[str] = []
-        for idx, tbl in enumerate(raw_tables):
-            view_name = f"_ltseq_in_{idx}"
-            con.register(view_name, tbl)
-            queries.append(f"SELECT * FROM {view_name}")
-        sql = _build_variant_sql(con, queries, columns, selection, ordering)
-        out = con.sql(sql).to_arrow_table()
-        return out.cast(original_schema)
-    finally:
-        con.close()
-
-
-def write_canonical_parquet(
-    table: pa.Table,
+def write_parquet_from_sql(
+    select_sql: str,
     dest: Path,
     layout: PhysicalLayoutSpec,
     row_group_size: int,
@@ -321,16 +288,13 @@ def write_canonical_parquet(
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
 ) -> None:
-    """Atomically write an Arrow table as canonical Parquet v2 + ZSTD via DuckDB."""
+    """Atomically write the result of a DuckDB SQL query as canonical Parquet v2 + ZSTD."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(f"{dest.name}.part.{os.getpid()}")
     con = _connect_duckdb(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
-        con.register("_ltseq_write_tbl", table)
         copy_opts = _parquet_copy_options(layout, row_group_size)
-        con.execute(
-            f"COPY (SELECT * FROM _ltseq_write_tbl) TO {sql_quote_str(str(part))} ({copy_opts})"
-        )
+        con.execute(f"COPY ({select_sql}) TO {sql_quote_str(str(part))} ({copy_opts})")
         os.replace(part, dest)
     except Exception:
         with contextlib.suppress(OSError):
@@ -558,7 +522,6 @@ def materialize(
 
 __all__ = [
     "CorruptedCacheError",
-    "build_variant_table",
     "default_cache_dir",
     "materialize",
     "materialize_variant_with_duckdb",
@@ -568,5 +531,5 @@ __all__ = [
     "select_indices",
     "tool_versions",
     "verify_profile",
-    "write_canonical_parquet",
+    "write_parquet_from_sql",
 ]

@@ -214,12 +214,11 @@
     "tool_versions": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["catalog_package", "python", "duckdb", "pyarrow"],
+      "required": ["catalog_package", "python", "duckdb"],
       "properties": {
         "catalog_package": { "type": "string", "minLength": 1 },
         "python": { "type": "string", "minLength": 1 },
-        "duckdb": { "type": "string", "minLength": 1 },
-        "pyarrow": { "type": "string", "minLength": 1 }
+        "duckdb": { "type": "string", "minLength": 1 }
       }
     }
   }

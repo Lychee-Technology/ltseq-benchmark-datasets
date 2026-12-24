@@ -1,39 +1,35 @@
-"""DuckDB-backed source SQL builders and readers for supported upstream formats."""
+"""Pure DuckDB source SQL builders, metadata inspection, and readers."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
-import pyarrow as pa
 
 from ltseq_datasets.errors import ManifestError, VerificationError
-from ltseq_datasets.manifest import SourceFileSpec
+from ltseq_datasets.manifest import ColumnSchema, SourceFileSpec
 
-GH_ARCHIVE_SCHEMA = pa.schema(
-    [
-        pa.field("id", pa.int64(), nullable=False),
-        pa.field("event_type", pa.string(), nullable=False),
-        pa.field("actor_id", pa.int64(), nullable=False),
-        pa.field("actor_login", pa.string(), nullable=False),
-        pa.field("repo_id", pa.int64(), nullable=False),
-        pa.field("repo_name", pa.string(), nullable=False),
-        pa.field("org_id", pa.int64(), nullable=True),
-        pa.field("org_login", pa.string(), nullable=True),
-        pa.field("public", pa.bool_(), nullable=False),
-        pa.field("created_at", pa.timestamp("us"), nullable=False),
-    ]
+GH_ARCHIVE_COLUMNS: tuple[ColumnSchema, ...] = (
+    ColumnSchema("id", "int64", False),
+    ColumnSchema("event_type", "string", False),
+    ColumnSchema("actor_id", "int64", False),
+    ColumnSchema("actor_login", "string", False),
+    ColumnSchema("repo_id", "int64", False),
+    ColumnSchema("repo_name", "string", False),
+    ColumnSchema("org_id", "int64", True),
+    ColumnSchema("org_login", "string", True),
+    ColumnSchema("public", "bool", False),
+    ColumnSchema("created_at", "timestamp[us]", False),
 )
 
-WIKIMEDIA_PAGEVIEWS_SCHEMA = pa.schema(
-    [
-        pa.field("hour_ts", pa.timestamp("us"), nullable=False),
-        pa.field("domain_code", pa.string(), nullable=False),
-        pa.field("page_title", pa.string(), nullable=False),
-        pa.field("count_views", pa.int64(), nullable=False),
-        pa.field("response_size", pa.int64(), nullable=False),
-    ]
+WIKIMEDIA_PAGEVIEWS_COLUMNS: tuple[ColumnSchema, ...] = (
+    ColumnSchema("hour_ts", "timestamp[us]", False),
+    ColumnSchema("domain_code", "string", False),
+    ColumnSchema("page_title", "string", False),
+    ColumnSchema("count_views", "int64", False),
+    ColumnSchema("response_size", "int64", False),
 )
 
 _GH_REQUIRED_COLS = (
@@ -47,6 +43,44 @@ _GH_REQUIRED_COLS = (
     "created_at",
 )
 _WM_REQUIRED_COLS = ("hour_ts", "domain_code", "page_title", "count_views", "response_size")
+
+_DUCKDB_TO_ARROW_TYPE = {
+    "BIGINT": "int64",
+    "INT8": "int64",
+    "INTEGER": "int32",
+    "INT4": "int32",
+    "SMALLINT": "int16",
+    "INT2": "int16",
+    "TINYINT": "int8",
+    "INT1": "int8",
+    "UBIGINT": "uint64",
+    "UINTEGER": "uint32",
+    "USMALLINT": "uint16",
+    "UTINYINT": "uint8",
+    "DOUBLE": "double",
+    "FLOAT8": "double",
+    "FLOAT": "float",
+    "FLOAT4": "float",
+    "VARCHAR": "string",
+    "TEXT": "string",
+    "BOOLEAN": "bool",
+    "BOOL": "bool",
+    "TIMESTAMP": "timestamp[us]",
+    "TIMESTAMP_US": "timestamp[us]",
+    "TIMESTAMP_NS": "timestamp[ns]",
+    "TIMESTAMP_MS": "timestamp[ms]",
+    "TIMESTAMP_S": "timestamp[s]",
+    "DATE": "date32",
+    "BLOB": "binary",
+    "BYTEA": "binary",
+    "SQLNULL": "null",
+}
+
+
+def duckdb_type_to_arrow_type(duckdb_type: str) -> str:
+    """Map a DuckDB SQL type name to its canonical Arrow-style type string."""
+    upper = duckdb_type.strip().upper()
+    return _DUCKDB_TO_ARROW_TYPE.get(upper, upper.lower())
 
 
 def sql_quote_str(value: str) -> str:
@@ -64,6 +98,37 @@ def _normalize_iso_utc(value: str) -> str:
     if dt.tzinfo is None:
         raise ValueError(f"Timestamp must include timezone offset: {value!r}")
     return dt.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def read_parquet_metadata(path: Path) -> tuple[int, int, str, tuple[ColumnSchema, ...]]:
+    """Read ``(num_rows, num_row_groups, created_by, schema)`` from a Parquet file via DuckDB."""
+    qpath = sql_quote_str(str(path))
+    con = duckdb.connect()
+    try:
+        meta_rows = con.sql(
+            f"SELECT num_rows, num_row_groups, created_by FROM parquet_file_metadata({qpath})"
+        ).fetchall()
+        num_rows = int(meta_rows[0][0])
+        num_row_groups = int(meta_rows[0][1])
+        created_by = str(meta_rows[0][2] or "")
+
+        desc_rows = con.sql(f"DESCRIBE SELECT * FROM read_parquet({qpath})").fetchall()
+        schema_rows = con.sql(
+            f"SELECT name, repetition_type FROM parquet_schema({qpath}) WHERE num_children IS NULL"
+        ).fetchall()
+        rep_by_name = {str(name): str(rep) for name, rep in schema_rows}
+
+        columns = tuple(
+            ColumnSchema(
+                name=str(row[0]),
+                arrow_type=duckdb_type_to_arrow_type(str(row[1])),
+                nullable=(rep_by_name.get(str(row[0]), "OPTIONAL") != "REQUIRED"),
+            )
+            for row in desc_rows
+        )
+        return num_rows, num_row_groups, created_by, columns
+    finally:
+        con.close()
 
 
 def source_select_sql(source: SourceFileSpec, path: Path) -> str:
@@ -161,13 +226,30 @@ def validate_required_columns_sql(
         )
 
 
-def read_source_table(source: SourceFileSpec, path: Path) -> pa.Table:
-    """Read a verified cached upstream source file into an Arrow table via DuckDB."""
+def read_source_rows(
+    source: SourceFileSpec, path: Path
+) -> tuple[tuple[ColumnSchema, ...], list[tuple[Any, ...]]]:
+    """Read a verified cached upstream source file into ``(schema, rows)`` via DuckDB."""
     sql = source_select_sql(source, path)
     con = duckdb.connect()
     try:
         validate_required_columns_sql(con, source, sql)
-        tbl = con.sql(sql).to_arrow_table()
+        rel = con.sql(sql)
+        rows = rel.fetchall()
+        if source.format == "gh_archive_ndjson_gz":
+            schema = GH_ARCHIVE_COLUMNS
+        elif source.format == "wikimedia_pageviews_gz":
+            schema = WIKIMEDIA_PAGEVIEWS_COLUMNS
+        else:
+            schema = tuple(
+                ColumnSchema(
+                    name=name,
+                    arrow_type=duckdb_type_to_arrow_type(str(dtype)),
+                    nullable=True,
+                )
+                for name, dtype in zip(rel.columns, rel.types, strict=True)
+            )
+        return schema, rows
     except duckdb.Error as exc:
         raise VerificationError(
             f"Failed to read {source.format} source {source.source_id!r} at {path}: {exc}",
@@ -175,9 +257,3 @@ def read_source_table(source: SourceFileSpec, path: Path) -> pa.Table:
         ) from exc
     finally:
         con.close()
-
-    if source.format == "gh_archive_ndjson_gz":
-        return tbl.cast(GH_ARCHIVE_SCHEMA)
-    if source.format == "wikimedia_pageviews_gz":
-        return tbl.cast(WIKIMEDIA_PAGEVIEWS_SCHEMA)
-    return tbl
