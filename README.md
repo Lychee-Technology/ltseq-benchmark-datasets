@@ -4,6 +4,14 @@ Independently versioned public benchmark dataset catalog, immutable manifests, d
 
 > **Internal benchmarking only.** This repository owns dataset manifests, reproducible download/preparation scripts, provenance/attribution, and verification tests. Benchmark execution, expected operator results, and threshold policies remain in `Lychee-Technology/ltseq`. No upstream data files are redistributed here, and no public performance claims or new launch gates are made.
 
+## Purpose
+
+This repository exists to measure **performance changes across LTSeq versions** (cross-version regression tracking and optimization verification using identical, pinned inputs). It is **not** intended to compare LTSeq against other database or DataFrame products.
+
+## Download & Canonical Conversion Pipeline
+
+Beyond downloading and SHA-256-verifying upstream archives, `ltseq-datasets prepare` / `materialize` parses and normalizes every supported source format (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) into unified **Parquet v2 (`version="2.6"`, `data_page_version="2.0"`) with ZSTD (`compression_level=3`)**, dictionary encoding, statistics, and pinned row-group sizes (`16,384` for `small`, `65,536` for `large`). Both `original` and `ordered` variants are written in this canonical layout and verified for identical row membership; see [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for format rationale and trade-offs.
+
 ## Snapshot `v0.1.0` Datasets
 
 | Dataset ID | Source Format | Full Rows | Ordering (`ordered` variant) | License / Terms | Manifest Digest |

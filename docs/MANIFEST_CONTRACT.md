@@ -1,6 +1,8 @@
 # Manifest v1 Contract & Integration Interface
 
-This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `Lychee-Technology/ltseq#599`.
+This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `Lychee-Technology/ltseq#599` for **cross-version LTSeq performance comparison** (not cross-product comparison).
+
+All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed and converted during `prepare` / `materialize` into canonical **Parquet v2 (`version="2.6"`, `data_page_version="2.0"`) with ZSTD (`compression_level=3`)**, dictionary encoding, statistics, and pinned row-group sizes.
 
 ## Schema & Immutability
 

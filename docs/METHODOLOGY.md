@@ -1,5 +1,7 @@
 # Methodology: Selection, Ordering, Layout & Timing
 
+> **Purpose:** These datasets exist to compare **performance changes across LTSeq versions** on identical, pinned inputs — **not** to compare LTSeq against other database or DataFrame products.
+
 ## 1. Deterministic Selection
 
 | Profile | Strategy | Formula | Rows |
@@ -25,14 +27,22 @@ On `gh_archive_2024_01` (4 consecutive hourly files) and `wikimedia_pageviews_20
 
 **Float NaN handling**: For floats, PyArrow places `NaN` after all non-NaN numbers and before `NULL` for both ASC and DESC; `verify_parquet_order` mirrors this exact ordering.
 
-## 3. Canonical Physical Layout
+## 3. Canonical Physical Layout & Format Recommendation
 
-Written with PyArrow `27.0.0`:
+Every supported upstream format (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) is converted during `prepare` / `materialize` into one canonical output format written with PyArrow `27.0.0`:
 
 - `format`: `parquet`, `version`: `"2.6"`, `data_page_version`: `"2.0"`
 - `compression`: `"zstd"`, `compression_level`: `3`
 - `use_dictionary`: `true`, `write_statistics`: `true`, `store_schema`: `true`
 - `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for `large`
+
+### Format Comparison
+
+| Format | Fit for LTSeq Cross-Version Benchmarks | Trade-offs | Recommendation |
+|---|---|---|---|
+| **Parquet v2 (`2.6`, `data_page_version="2.0"`) + ZSTD (level 3)** | Exercises LTSeq's native Rust `parquet 60.2` / `datafusion 56` reader and direct row-group fast paths (`group_ordered`, `search_pattern_count`) | Good balance of compact cache size, fast decode, deterministic bytes, and realistic columnar I/O | **Default (already used across all `v0.1.0` datasets)** |
+| **Parquet v2 + LZ4 / Snappy / Uncompressed** | Same Parquet code paths with lower CPU spent on decompression | Larger disk footprint and cache I/O | Optional future profile when isolating pure compute kernels from decompression |
+| **Arrow IPC / Feather v2** | Zero-copy/mmap load for in-memory tests | Bypasses LTSeq's direct Parquet row-group fast paths, page decoding, and statistics pruning | Not recommended as primary catalog format (keep for targeted in-memory microbenchmarks inside LTSeq) |
 
 ## 4. Original vs Ordered Run-Length & Sampling Effects (for `#602`)
 
