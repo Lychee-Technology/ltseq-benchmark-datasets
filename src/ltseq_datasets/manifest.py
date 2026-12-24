@@ -1,0 +1,730 @@
+"""Dataset manifest v1 data model, loading, canonical digest pinning, and validation."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ltseq_datasets.errors import (
+    ManifestDigestMismatchError,
+    ManifestError,
+    ReasonCode,
+)
+from ltseq_datasets.hashing import canonical_manifest_digest
+
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_SNAPSHOT_ID_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+_DATASET_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_VALID_DIRECTIONS = frozenset({"asc", "desc"})
+_VALID_ORDERING_MODES = frozenset({"source", "sorted"})
+_VALID_SELECTION_STRATEGIES = frozenset({"full", "uniform_stride"})
+_VALID_COMPRESSIONS = frozenset({"zstd", "snappy", "gzip", "none"})
+_VALID_ACCESS_MODES = frozenset({"anonymous_https"})
+
+
+def _require_hex64(value: Any, field_name: str) -> str:
+    if not isinstance(value, str) or not _HEX64_RE.match(value):
+        raise ManifestError(
+            f"Field {field_name!r} must be a 64-character lowercase hex SHA-256 digest",
+            details={"field": field_name, "value": value},
+        )
+    return value
+
+
+def _require_non_empty_str(value: Any, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ManifestError(
+            f"Field {field_name!r} must be a non-empty string",
+            details={"field": field_name, "value": value},
+        )
+    return value
+
+
+def _require_dict(value: Any, field_name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ManifestError(
+            f"Field {field_name!r} must be an object",
+            details={"field": field_name},
+        )
+    return value
+
+
+def _require_int(value: Any, field_name: str, *, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ManifestError(
+            f"Field {field_name!r} must be an integer >= {minimum}",
+            details={"field": field_name, "value": value},
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class ProvenanceSpec:
+    publisher: str
+    source_page_url: str
+    license_name: str
+    terms_url: str
+    attribution: str
+    redistribution_allowed: bool
+    access_mode: str
+    retrieved_at: str
+    disclaimer: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ProvenanceSpec:
+        d = _require_dict(data, "provenance")
+        access_mode = _require_non_empty_str(d.get("access_mode"), "provenance.access_mode")
+        if access_mode not in _VALID_ACCESS_MODES:
+            raise ManifestError(
+                f"Unsupported access_mode {access_mode!r}",
+                details={"access_mode": access_mode},
+            )
+        redist = d.get("redistribution_allowed")
+        if not isinstance(redist, bool):
+            raise ManifestError("Field 'provenance.redistribution_allowed' must be a boolean")
+        disclaimer = d.get("disclaimer")
+        if disclaimer is not None and not isinstance(disclaimer, str):
+            raise ManifestError("Field 'provenance.disclaimer' must be a string or null")
+        return cls(
+            publisher=_require_non_empty_str(d.get("publisher"), "provenance.publisher"),
+            source_page_url=_require_non_empty_str(
+                d.get("source_page_url"), "provenance.source_page_url"
+            ),
+            license_name=_require_non_empty_str(d.get("license_name"), "provenance.license_name"),
+            terms_url=_require_non_empty_str(d.get("terms_url"), "provenance.terms_url"),
+            attribution=_require_non_empty_str(d.get("attribution"), "provenance.attribution"),
+            redistribution_allowed=redist,
+            access_mode=access_mode,
+            retrieved_at=_require_non_empty_str(d.get("retrieved_at"), "provenance.retrieved_at"),
+            disclaimer=disclaimer,
+        )
+
+
+@dataclass(frozen=True)
+class SourceFileSpec:
+    source_id: str
+    filename: str
+    url: str
+    revision: str
+    size_bytes: int
+    sha256: str
+    format: str
+    etag: str | None = None
+    last_modified: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], index: int) -> SourceFileSpec:
+        prefix = f"sources[{index}]"
+        d = _require_dict(data, prefix)
+        url = _require_non_empty_str(d.get("url"), f"{prefix}.url")
+        if not (url.startswith("https://") or url.startswith("http://")):
+            raise ManifestError(f"Field '{prefix}.url' must use http:// or https://")
+        fmt = _require_non_empty_str(d.get("format"), f"{prefix}.format")
+        if fmt != "parquet":
+            raise ManifestError(f"Unsupported source format {fmt!r} in {prefix}")
+        return cls(
+            source_id=_require_non_empty_str(d.get("source_id"), f"{prefix}.source_id"),
+            filename=_require_non_empty_str(d.get("filename"), f"{prefix}.filename"),
+            url=url,
+            revision=_require_non_empty_str(d.get("revision"), f"{prefix}.revision"),
+            size_bytes=_require_int(d.get("size_bytes"), f"{prefix}.size_bytes", minimum=1),
+            sha256=_require_hex64(d.get("sha256"), f"{prefix}.sha256"),
+            format=fmt,
+            etag=d.get("etag"),
+            last_modified=d.get("last_modified"),
+        )
+
+
+@dataclass(frozen=True)
+class ColumnSchema:
+    name: str
+    arrow_type: str
+    nullable: bool
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], index: int) -> ColumnSchema:
+        prefix = f"schema[{index}]"
+        d = _require_dict(data, prefix)
+        nullable = d.get("nullable")
+        if not isinstance(nullable, bool):
+            raise ManifestError(f"Field '{prefix}.nullable' must be a boolean")
+        return cls(
+            name=_require_non_empty_str(d.get("name"), f"{prefix}.name"),
+            arrow_type=_require_non_empty_str(d.get("arrow_type"), f"{prefix}.arrow_type"),
+            nullable=nullable,
+        )
+
+
+@dataclass(frozen=True)
+class SortKeySpec:
+    column: str
+    direction: str = "asc"
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], prefix: str) -> SortKeySpec:
+        d = _require_dict(data, prefix)
+        direction = _require_non_empty_str(d.get("direction"), f"{prefix}.direction")
+        if direction not in _VALID_DIRECTIONS:
+            raise ManifestError(
+                f"Invalid sort direction {direction!r} in {prefix}",
+                details={"direction": direction},
+            )
+        return cls(
+            column=_require_non_empty_str(d.get("column"), f"{prefix}.column"),
+            direction=direction,
+        )
+
+
+@dataclass(frozen=True)
+class OrderingSpec:
+    mode: str
+    keys: tuple[SortKeySpec, ...]
+    null_order: str
+    tie_breaker: str
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], prefix: str) -> OrderingSpec:
+        d = _require_dict(data, prefix)
+        mode = _require_non_empty_str(d.get("mode"), f"{prefix}.mode")
+        if mode not in _VALID_ORDERING_MODES:
+            raise ManifestError(f"Invalid ordering mode {mode!r} in {prefix}")
+        null_order = _require_non_empty_str(d.get("null_order"), f"{prefix}.null_order")
+        if null_order != "nulls_last":
+            raise ManifestError(
+                f"Unsupported null_order {null_order!r} in {prefix}; only 'nulls_last' is supported"
+            )
+        raw_keys = d.get("keys")
+        if not isinstance(raw_keys, list):
+            raise ManifestError(f"Field '{prefix}.keys' must be a list")
+        keys = tuple(
+            SortKeySpec.from_dict(item, f"{prefix}.keys[{i}]") for i, item in enumerate(raw_keys)
+        )
+        return cls(
+            mode=mode,
+            keys=keys,
+            null_order=null_order,
+            tie_breaker=_require_non_empty_str(d.get("tie_breaker"), f"{prefix}.tie_breaker"),
+        )
+
+
+@dataclass(frozen=True)
+class SelectionSpec:
+    strategy: str
+    target_rows: int | None
+    formula: str
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], prefix: str) -> SelectionSpec:
+        d = _require_dict(data, prefix)
+        strategy = _require_non_empty_str(d.get("strategy"), f"{prefix}.strategy")
+        if strategy not in _VALID_SELECTION_STRATEGIES:
+            raise ManifestError(f"Unsupported selection strategy {strategy!r} in {prefix}")
+        target_rows = d.get("target_rows")
+        if strategy == "uniform_stride":
+            target_rows = _require_int(target_rows, f"{prefix}.target_rows", minimum=1)
+        elif target_rows is not None:
+            target_rows = _require_int(target_rows, f"{prefix}.target_rows", minimum=0)
+        return cls(
+            strategy=strategy,
+            target_rows=target_rows,
+            formula=_require_non_empty_str(d.get("formula"), f"{prefix}.formula"),
+        )
+
+
+@dataclass(frozen=True)
+class PhysicalLayoutSpec:
+    format: str
+    version: str
+    data_page_version: str
+    compression: str
+    compression_level: int | None
+    use_dictionary: bool
+    write_statistics: bool
+    store_schema: bool
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PhysicalLayoutSpec:
+        d = _require_dict(data, "physical_layout")
+        fmt = _require_non_empty_str(d.get("format"), "physical_layout.format")
+        if fmt != "parquet":
+            raise ManifestError(f"Unsupported physical layout format {fmt!r}")
+        comp = _require_non_empty_str(d.get("compression"), "physical_layout.compression")
+        if comp not in _VALID_COMPRESSIONS:
+            raise ManifestError(f"Unsupported compression {comp!r}")
+        level = d.get("compression_level")
+        if level is not None and (isinstance(level, bool) or not isinstance(level, int)):
+            raise ManifestError("Field 'physical_layout.compression_level' must be int or null")
+        for flag in ("use_dictionary", "write_statistics", "store_schema"):
+            if not isinstance(d.get(flag), bool):
+                raise ManifestError(f"Field 'physical_layout.{flag}' must be a boolean")
+        return cls(
+            format=fmt,
+            version=_require_non_empty_str(d.get("version"), "physical_layout.version"),
+            data_page_version=_require_non_empty_str(
+                d.get("data_page_version"), "physical_layout.data_page_version"
+            ),
+            compression=comp,
+            compression_level=level,
+            use_dictionary=d["use_dictionary"],
+            write_statistics=d["write_statistics"],
+            store_schema=d["store_schema"],
+        )
+
+
+@dataclass(frozen=True)
+class BoundaryStats:
+    key_column: str
+    row_count: int
+    distinct_values: int
+    null_count: int
+    run_count: int
+    avg_run_length: float
+    max_run_length: int
+    boundary_density: float
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], prefix: str) -> BoundaryStats:
+        d = _require_dict(data, prefix)
+        avg = d.get("avg_run_length")
+        density = d.get("boundary_density")
+        if isinstance(avg, bool) or not isinstance(avg, (int, float)) or avg < 0:
+            raise ManifestError(f"Field '{prefix}.avg_run_length' must be a number >= 0")
+        if isinstance(density, bool) or not isinstance(density, (int, float)) or not (0 <= density <= 1):
+            raise ManifestError(f"Field '{prefix}.boundary_density' must be in [0, 1]")
+        return cls(
+            key_column=_require_non_empty_str(d.get("key_column"), f"{prefix}.key_column"),
+            row_count=_require_int(d.get("row_count"), f"{prefix}.row_count", minimum=0),
+            distinct_values=_require_int(
+                d.get("distinct_values"), f"{prefix}.distinct_values", minimum=0
+            ),
+            null_count=_require_int(d.get("null_count"), f"{prefix}.null_count", minimum=0),
+            run_count=_require_int(d.get("run_count"), f"{prefix}.run_count", minimum=0),
+            avg_run_length=float(avg),
+            max_run_length=_require_int(
+                d.get("max_run_length"), f"{prefix}.max_run_length", minimum=0
+            ),
+            boundary_density=float(density),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "key_column": self.key_column,
+            "row_count": self.row_count,
+            "distinct_values": self.distinct_values,
+            "null_count": self.null_count,
+            "run_count": self.run_count,
+            "avg_run_length": self.avg_run_length,
+            "max_run_length": self.max_run_length,
+            "boundary_density": self.boundary_density,
+        }
+
+
+@dataclass(frozen=True)
+class VariantSpec:
+    name: str
+    filename: str
+    ordering: OrderingSpec
+    row_count: int
+    row_groups: int
+    size_bytes: int
+    file_sha256: str
+    row_order_digest: str
+    row_multiset_digest: str
+    boundary_stats: BoundaryStats
+
+    @classmethod
+    def from_dict(cls, name: str, data: dict[str, Any], prefix: str) -> VariantSpec:
+        d = _require_dict(data, prefix)
+        return cls(
+            name=name,
+            filename=_require_non_empty_str(d.get("filename"), f"{prefix}.filename"),
+            ordering=OrderingSpec.from_dict(d.get("ordering"), f"{prefix}.ordering"),
+            row_count=_require_int(d.get("row_count"), f"{prefix}.row_count", minimum=0),
+            row_groups=_require_int(d.get("row_groups"), f"{prefix}.row_groups", minimum=0),
+            size_bytes=_require_int(d.get("size_bytes"), f"{prefix}.size_bytes", minimum=1),
+            file_sha256=_require_hex64(d.get("file_sha256"), f"{prefix}.file_sha256"),
+            row_order_digest=_require_hex64(
+                d.get("row_order_digest"), f"{prefix}.row_order_digest"
+            ),
+            row_multiset_digest=_require_hex64(
+                d.get("row_multiset_digest"), f"{prefix}.row_multiset_digest"
+            ),
+            boundary_stats=BoundaryStats.from_dict(
+                d.get("boundary_stats"), f"{prefix}.boundary_stats"
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class ProfileSpec:
+    name: str
+    description: str
+    row_group_size: int
+    selection: SelectionSpec
+    variants: dict[str, VariantSpec]
+
+    @classmethod
+    def from_dict(cls, name: str, data: dict[str, Any]) -> ProfileSpec:
+        prefix = f"profiles.{name}"
+        d = _require_dict(data, prefix)
+        raw_variants = _require_dict(d.get("variants"), f"{prefix}.variants")
+        if not raw_variants:
+            raise ManifestError(f"Profile {name!r} must define at least one variant")
+        variants = {
+            vname: VariantSpec.from_dict(vname, vdata, f"{prefix}.variants.{vname}")
+            for vname, vdata in raw_variants.items()
+        }
+        return cls(
+            name=name,
+            description=_require_non_empty_str(d.get("description"), f"{prefix}.description"),
+            row_group_size=_require_int(
+                d.get("row_group_size"), f"{prefix}.row_group_size", minimum=1
+            ),
+            selection=SelectionSpec.from_dict(d.get("selection"), f"{prefix}.selection"),
+            variants=variants,
+        )
+
+
+@dataclass(frozen=True)
+class DatasetManifest:
+    manifest_version: int
+    snapshot_id: str
+    dataset_id: str
+    title: str
+    description: str
+    category: str
+    provenance: ProvenanceSpec
+    sources: tuple[SourceFileSpec, ...]
+    schema: tuple[ColumnSchema, ...]
+    physical_layout: PhysicalLayoutSpec
+    profiles: dict[str, ProfileSpec]
+    tool_versions: dict[str, str]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DatasetManifest:
+        d = _require_dict(data, "manifest")
+        version = d.get("manifest_version")
+        if version != 1:
+            raise ManifestError(
+                f"Unsupported manifest_version {version!r}; expected 1",
+                details={"manifest_version": version},
+            )
+        snapshot_id = _require_non_empty_str(d.get("snapshot_id"), "snapshot_id")
+        if not _SNAPSHOT_ID_RE.match(snapshot_id):
+            raise ManifestError(
+                f"Invalid snapshot_id {snapshot_id!r}; expected semver tag like 'v0.1.0'"
+            )
+        dataset_id = _require_non_empty_str(d.get("dataset_id"), "dataset_id")
+        if not _DATASET_ID_RE.match(dataset_id):
+            raise ManifestError(
+                f"Invalid dataset_id {dataset_id!r}; expected lowercase snake_case identifier"
+            )
+        category = _require_non_empty_str(d.get("category"), "category")
+        if category != "public_real":
+            raise ManifestError(
+                f"Invalid dataset category {category!r}; catalog only accepts 'public_real' datasets (keep synthetic cases in LTSeq)",
+                details={"category": category},
+            )
+        raw_sources = d.get("sources")
+        if not isinstance(raw_sources, list) or not raw_sources:
+            raise ManifestError("Field 'sources' must be a non-empty list")
+        raw_schema = d.get("schema")
+        if not isinstance(raw_schema, list) or not raw_schema:
+            raise ManifestError("Field 'schema' must be a non-empty list")
+        raw_profiles = _require_dict(d.get("profiles"), "profiles")
+        if not raw_profiles:
+            raise ManifestError("Field 'profiles' must define at least one profile")
+        raw_tools = _require_dict(d.get("tool_versions"), "tool_versions")
+        tool_versions = {
+            k: _require_non_empty_str(raw_tools.get(k), f"tool_versions.{k}")
+            for k in ("catalog_package", "python", "pyarrow")
+        }
+
+        manifest = cls(
+            manifest_version=version,
+            snapshot_id=snapshot_id,
+            dataset_id=dataset_id,
+            title=_require_non_empty_str(d.get("title"), "title"),
+            description=_require_non_empty_str(d.get("description"), "description"),
+            category=category,
+            provenance=ProvenanceSpec.from_dict(d.get("provenance")),
+            sources=tuple(SourceFileSpec.from_dict(s, i) for i, s in enumerate(raw_sources)),
+            schema=tuple(ColumnSchema.from_dict(c, i) for i, c in enumerate(raw_schema)),
+            physical_layout=PhysicalLayoutSpec.from_dict(d.get("physical_layout")),
+            profiles={
+                pname: ProfileSpec.from_dict(pname, pdata) for pname, pdata in raw_profiles.items()
+            },
+            tool_versions=tool_versions,
+        )
+        validate_manifest_invariants(manifest)
+        return manifest
+
+
+@dataclass(frozen=True)
+class SnapshotEntry:
+    dataset_id: str
+    manifest_file: str
+    manifest_digest: str
+
+
+@dataclass(frozen=True)
+class SnapshotIndex:
+    snapshot_id: str
+    manifest_version: int
+    created_at: str
+    datasets: tuple[SnapshotEntry, ...]
+
+
+def validate_manifest_invariants(manifest: DatasetManifest) -> None:
+    """Validate cross-field semantic invariants on a parsed manifest."""
+    seen_source_ids: set[str] = set()
+    seen_source_filenames: set[str] = set()
+    for src in manifest.sources:
+        if src.source_id in seen_source_ids:
+            raise ManifestError(f"Duplicate source_id {src.source_id!r}")
+        if src.filename in seen_source_filenames:
+            raise ManifestError(f"Duplicate source filename {src.filename!r}")
+        seen_source_ids.add(src.source_id)
+        seen_source_filenames.add(src.filename)
+
+    schema_cols = [c.name for c in manifest.schema]
+    schema_col_set = set(schema_cols)
+    if len(schema_col_set) != len(schema_cols):
+        raise ManifestError("Schema contains duplicate column names")
+
+    for pname, profile in manifest.profiles.items():
+        if "original" in profile.variants and "ordered" in profile.variants:
+            orig = profile.variants["original"]
+            ord_v = profile.variants["ordered"]
+            if orig.row_count != ord_v.row_count:
+                raise ManifestError(
+                    f"Profile {pname!r} original/ordered row_count mismatch: "
+                    f"{orig.row_count} != {ord_v.row_count}",
+                    reason_code=ReasonCode.ROW_MEMBERSHIP_MISMATCH,
+                )
+            if orig.row_multiset_digest != ord_v.row_multiset_digest:
+                raise ManifestError(
+                    f"Profile {pname!r} original/ordered row_multiset_digest mismatch",
+                    reason_code=ReasonCode.ROW_MEMBERSHIP_MISMATCH,
+                )
+        for vname, variant in profile.variants.items():
+            if variant.ordering.mode == "sorted" and not variant.ordering.keys:
+                raise ManifestError(
+                    f"Variant '{pname}/{vname}' has mode='sorted' with empty sort keys"
+                )
+            for key in variant.ordering.keys:
+                if key.column not in schema_col_set:
+                    raise ManifestError(
+                        f"Variant '{pname}/{vname}' sort key {key.column!r} not in schema"
+                    )
+            if variant.boundary_stats.key_column not in schema_col_set:
+                raise ManifestError(
+                    f"Variant '{pname}/{vname}' boundary_stats key_column "
+                    f"{variant.boundary_stats.key_column!r} not in schema"
+                )
+            if variant.boundary_stats.row_count != variant.row_count:
+                raise ManifestError(
+                    f"Variant '{pname}/{vname}' boundary_stats.row_count "
+                    f"({variant.boundary_stats.row_count}) != variant.row_count ({variant.row_count})"
+                )
+
+
+def load_manifest(
+    path: Path, expected_manifest_digest: str | None = None
+) -> tuple[DatasetManifest, str]:
+    """Load, parse, validate, and optionally digest-pin a manifest JSON file."""
+    if not path.is_file():
+        raise ManifestError(
+            f"Manifest file not found: {path}",
+            reason_code=ReasonCode.INVALID_MANIFEST,
+            details={"path": str(path)},
+        )
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManifestError(
+            f"Failed to parse manifest JSON {path}: {exc}",
+            details={"path": str(path)},
+        ) from exc
+
+    digest = canonical_manifest_digest(raw)
+    if expected_manifest_digest is not None:
+        expected = expected_manifest_digest.strip().lower()
+        if digest != expected:
+            raise ManifestDigestMismatchError(
+                f"Manifest digest mismatch for {path}: expected {expected}, got {digest}",
+                details={
+                    "path": str(path),
+                    "expected_manifest_digest": expected,
+                    "actual_manifest_digest": digest,
+                },
+            )
+    manifest = DatasetManifest.from_dict(raw)
+    return manifest, digest
+
+
+def load_snapshot(snapshot_dir: Path) -> tuple[SnapshotIndex, str]:
+    """Load and parse ``snapshot.json`` inside a snapshot directory."""
+    index_path = snapshot_dir / "snapshot.json"
+    if not index_path.is_file():
+        raise ManifestError(
+            f"Snapshot index not found: {index_path}",
+            details={"snapshot_dir": str(snapshot_dir)},
+        )
+    try:
+        raw = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManifestError(f"Failed to parse snapshot index {index_path}: {exc}") from exc
+
+    d = _require_dict(raw, "snapshot")
+    version = d.get("manifest_version")
+    if version != 1:
+        raise ManifestError(f"Unsupported snapshot manifest_version {version!r}")
+    snapshot_id = _require_non_empty_str(d.get("snapshot_id"), "snapshot.snapshot_id")
+    if snapshot_id != snapshot_dir.name:
+        raise ManifestError(
+            f"Snapshot id {snapshot_id!r} does not match directory name {snapshot_dir.name!r}"
+        )
+    raw_datasets = d.get("datasets")
+    if not isinstance(raw_datasets, list) or not raw_datasets:
+        raise ManifestError("Field 'snapshot.datasets' must be a non-empty list")
+    entries: list[SnapshotEntry] = []
+    seen_ids: set[str] = set()
+    for i, item in enumerate(raw_datasets):
+        ed = _require_dict(item, f"snapshot.datasets[{i}]")
+        ds_id = _require_non_empty_str(ed.get("dataset_id"), f"snapshot.datasets[{i}].dataset_id")
+        if ds_id in seen_ids:
+            raise ManifestError(f"Duplicate dataset_id {ds_id!r} in snapshot {snapshot_id!r}")
+        seen_ids.add(ds_id)
+        entries.append(
+            SnapshotEntry(
+                dataset_id=ds_id,
+                manifest_file=_require_non_empty_str(
+                    ed.get("manifest_file"), f"snapshot.datasets[{i}].manifest_file"
+                ),
+                manifest_digest=_require_hex64(
+                    ed.get("manifest_digest"), f"snapshot.datasets[{i}].manifest_digest"
+                ),
+            )
+        )
+    index = SnapshotIndex(
+        snapshot_id=snapshot_id,
+        manifest_version=version,
+        created_at=_require_non_empty_str(d.get("created_at"), "snapshot.created_at"),
+        datasets=tuple(entries),
+    )
+    return index, canonical_manifest_digest(raw)
+
+
+def find_catalog_root(start: Path | None = None) -> Path:
+    """Locate the catalog repository root containing ``manifests/snapshots``."""
+    candidates = [start] if start is not None else [Path.cwd(), Path(__file__).resolve().parents[2]]
+    for base in candidates:
+        cur = base.resolve()
+        for parent in (cur, *cur.parents):
+            if (parent / "manifests" / "snapshots").is_dir():
+                return parent
+    raise ManifestError(
+        "Could not locate catalog root containing 'manifests/snapshots'",
+        details={"searched_from": [str(c) for c in candidates]},
+    )
+
+
+def list_snapshots(catalog_root: Path) -> list[str]:
+    """Return sorted snapshot IDs under ``manifests/snapshots``."""
+    snapshots_dir = catalog_root / "manifests" / "snapshots"
+    if not snapshots_dir.is_dir():
+        return []
+    return sorted(
+        p.name for p in snapshots_dir.iterdir() if p.is_dir() and (p / "snapshot.json").is_file()
+    )
+
+
+def resolve_manifest(
+    catalog_root: Path,
+    snapshot_id: str,
+    dataset_id: str,
+    expected_manifest_digest: str | None = None,
+) -> tuple[DatasetManifest, str, Path]:
+    """Resolve and validate a dataset manifest within a snapshot, verifying pinned digests."""
+    snapshot_dir = catalog_root / "manifests" / "snapshots" / snapshot_id
+    index, _ = load_snapshot(snapshot_dir)
+    entry = next((e for e in index.datasets if e.dataset_id == dataset_id), None)
+    if entry is None:
+        raise ManifestError(
+            f"Dataset {dataset_id!r} not found in snapshot {snapshot_id!r}",
+            details={"snapshot_id": snapshot_id, "dataset_id": dataset_id},
+        )
+    manifest_path = (snapshot_dir / entry.manifest_file).resolve()
+    if snapshot_dir.resolve() not in manifest_path.parents:
+        raise ManifestError(
+            f"Manifest path {entry.manifest_file!r} escapes snapshot directory {snapshot_dir}",
+            details={"manifest_file": entry.manifest_file},
+        )
+    manifest, digest = load_manifest(manifest_path, expected_manifest_digest=entry.manifest_digest)
+    if manifest.snapshot_id != snapshot_id:
+        raise ManifestError(
+            f"Manifest snapshot_id {manifest.snapshot_id!r} != index snapshot_id {snapshot_id!r}"
+        )
+    if manifest.dataset_id != dataset_id:
+        raise ManifestError(
+            f"Manifest dataset_id {manifest.dataset_id!r} != index dataset_id {dataset_id!r}"
+        )
+    if expected_manifest_digest is not None:
+        expected = expected_manifest_digest.strip().lower()
+        if digest != expected:
+            raise ManifestDigestMismatchError(
+                f"Caller-pinned manifest digest mismatch for {dataset_id}@{snapshot_id}: "
+                f"expected {expected}, got {digest}",
+                details={
+                    "snapshot_id": snapshot_id,
+                    "dataset_id": dataset_id,
+                    "expected_manifest_digest": expected,
+                    "actual_manifest_digest": digest,
+                },
+            )
+    return manifest, digest, manifest_path
+
+
+def validate_catalog(catalog_root: Path) -> dict[str, Any]:
+    """Validate every snapshot index and dataset manifest under ``manifests/snapshots``."""
+    snapshots = list_snapshots(catalog_root)
+    if not snapshots:
+        raise ManifestError(
+            f"No snapshots found under {catalog_root / 'manifests' / 'snapshots'}",
+            details={"catalog_root": str(catalog_root)},
+        )
+    summary_snapshots: list[dict[str, Any]] = []
+    for snap_id in snapshots:
+        snap_dir = catalog_root / "manifests" / "snapshots" / snap_id
+        index, snap_digest = load_snapshot(snap_dir)
+        datasets_out: list[dict[str, Any]] = []
+        for entry in index.datasets:
+            manifest, digest, manifest_path = resolve_manifest(
+                catalog_root, snap_id, entry.dataset_id, expected_manifest_digest=entry.manifest_digest
+            )
+            datasets_out.append(
+                {
+                    "dataset_id": manifest.dataset_id,
+                    "manifest_file": entry.manifest_file,
+                    "manifest_digest": digest,
+                    "path": str(manifest_path.relative_to(catalog_root)),
+                    "profiles": sorted(manifest.profiles.keys()),
+                }
+            )
+        summary_snapshots.append(
+            {
+                "snapshot_id": snap_id,
+                "snapshot_digest": snap_digest,
+                "datasets": datasets_out,
+            }
+        )
+    return {
+        "status": "ok",
+        "catalog_root": str(catalog_root),
+        "snapshot_count": len(summary_snapshots),
+        "snapshots": summary_snapshots,
+    }

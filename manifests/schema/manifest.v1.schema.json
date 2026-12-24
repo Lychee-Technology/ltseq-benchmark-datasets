@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/manifests/schema/manifest.v1.schema.json",
+  "title": "LTSeq Benchmark Dataset Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_version",
+    "snapshot_id",
+    "dataset_id",
+    "title",
+    "description",
+    "category",
+    "provenance",
+    "sources",
+    "schema",
+    "physical_layout",
+    "profiles",
+    "tool_versions"
+  ],
+  "properties": {
+    "manifest_version": { "const": 1 },
+    "snapshot_id": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "dataset_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "category": { "const": "public_real" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "source_page_url",
+        "license_name",
+        "terms_url",
+        "attribution",
+        "redistribution_allowed",
+        "access_mode",
+        "retrieved_at"
+      ],
+      "properties": {
+        "publisher": { "type": "string", "minLength": 1 },
+        "source_page_url": { "type": "string", "format": "uri" },
+        "license_name": { "type": "string", "minLength": 1 },
+        "terms_url": { "type": "string", "format": "uri" },
+        "attribution": { "type": "string", "minLength": 1 },
+        "disclaimer": { "type": ["string", "null"] },
+        "redistribution_allowed": { "type": "boolean" },
+        "access_mode": { "enum": ["anonymous_https"] },
+        "retrieved_at": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "filename", "url", "revision", "size_bytes", "sha256", "format"],
+        "properties": {
+          "source_id": { "type": "string", "minLength": 1 },
+          "filename": { "type": "string", "minLength": 1 },
+          "url": { "type": "string", "pattern": "^https?://" },
+          "revision": { "type": "string", "minLength": 1 },
+          "size_bytes": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "format": { "enum": ["parquet"] },
+          "etag": { "type": ["string", "null"] },
+          "last_modified": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "schema": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "arrow_type", "nullable"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "arrow_type": { "type": "string", "minLength": 1 },
+          "nullable": { "type": "boolean" }
+        }
+      }
+    },
+    "physical_layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "data_page_version",
+        "compression",
+        "compression_level",
+        "use_dictionary",
+        "write_statistics",
+        "store_schema"
+      ],
+      "properties": {
+        "format": { "const": "parquet" },
+        "version": { "const": "2.6" },
+        "data_page_version": { "const": "2.0" },
+        "compression": { "enum": ["zstd", "snappy", "gzip", "none"] },
+        "compression_level": { "type": ["integer", "null"] },
+        "use_dictionary": { "type": "boolean" },
+        "write_statistics": { "type": "boolean" },
+        "store_schema": { "type": "boolean" }
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "row_group_size",
+          "selection",
+          "variants"
+        ],
+        "properties": {
+          "description": { "type": "string", "minLength": 1 },
+          "row_group_size": { "type": "integer", "minimum": 1 },
+          "selection": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["strategy", "target_rows", "formula"],
+            "properties": {
+              "strategy": { "enum": ["full", "uniform_stride"] },
+              "target_rows": { "type": ["integer", "null"], "minimum": 0 },
+              "formula": { "type": "string", "minLength": 1 }
+            }
+          },
+          "variants": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "filename",
+                "ordering",
+                "row_count",
+                "row_groups",
+                "size_bytes",
+                "file_sha256",
+                "row_order_digest",
+                "row_multiset_digest",
+                "boundary_stats"
+              ],
+              "properties": {
+                "filename": { "type": "string", "minLength": 1 },
+                "ordering": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["mode", "keys", "null_order", "tie_breaker"],
+                  "properties": {
+                    "mode": { "enum": ["source", "sorted"] },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["column", "direction"],
+                        "properties": {
+                          "column": { "type": "string", "minLength": 1 },
+                          "direction": { "enum": ["asc", "desc"] }
+                        }
+                      }
+                    },
+                    "null_order": { "const": "nulls_last" },
+                    "tie_breaker": { "type": "string", "minLength": 1 }
+                  }
+                },
+                "row_count": { "type": "integer", "minimum": 0 },
+                "row_groups": { "type": "integer", "minimum": 0 },
+                "size_bytes": { "type": "integer", "minimum": 1 },
+                "file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "row_order_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "row_multiset_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "boundary_stats": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "key_column",
+                    "row_count",
+                    "distinct_values",
+                    "null_count",
+                    "run_count",
+                    "avg_run_length",
+                    "max_run_length",
+                    "boundary_density"
+                  ],
+                  "properties": {
+                    "key_column": { "type": "string", "minLength": 1 },
+                    "row_count": { "type": "integer", "minimum": 0 },
+                    "distinct_values": { "type": "integer", "minimum": 0 },
+                    "null_count": { "type": "integer", "minimum": 0 },
+                    "run_count": { "type": "integer", "minimum": 0 },
+                    "avg_run_length": { "type": "number", "minimum": 0 },
+                    "max_run_length": { "type": "integer", "minimum": 0 },
+                    "boundary_density": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tool_versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalog_package", "python", "pyarrow"],
+      "properties": {
+        "catalog_package": { "type": "string", "minLength": 1 },
+        "python": { "type": "string", "minLength": 1 },
+        "pyarrow": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
