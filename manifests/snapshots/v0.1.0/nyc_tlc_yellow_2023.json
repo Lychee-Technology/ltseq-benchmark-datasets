@@ -1,0 +1,326 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "nyc_tlc_yellow_2023",
+  "title": "NYC TLC Yellow Taxi Trip Records (January 2023)",
+  "description": "Authoritative public monthly Yellow Taxi trip records published by the New York City Taxi and Limousine Commission (TLC). Provides deterministic small (100,000-row uniform-stride slice) and large (3,066,766-row full month) profiles in both original and ordered variants with verified identical row membership.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "New York City Taxi and Limousine Commission (TLC)",
+    "source_page_url": "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page",
+    "license_name": "NYC Open Data (Local Law 11 of 2012) / NYC.gov Terms of Use",
+    "terms_url": "https://www.nyc.gov/home/terms-of-use.page",
+    "attribution": "Data provided by the New York City Taxi and Limousine Commission (TLC), collected by authorized TPEP technology providers.",
+    "disclaimer": "The trip data was not created by the TLC, and TLC makes no representations as to the accuracy of these data.",
+    "redistribution_allowed": false,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T20:18:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "yellow_tripdata_2023_01",
+      "filename": "yellow_tripdata_2023-01.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2023-01.parquet",
+      "revision": "last-modified:2023-03-20T20:46:51Z",
+      "size_bytes": 47673370,
+      "sha256": "32df6f67578fa86c484a6b5ef23a5281992ff085521082340b0f9e5889e9a572",
+      "format": "parquet",
+      "etag": "\"c1744317232f0b94f424e50e381189b5-3\"",
+      "last_modified": "Mon, 20 Mar 2023 20:46:51 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "VendorID",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "tpep_pickup_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": true
+    },
+    {
+      "name": "tpep_dropoff_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": true
+    },
+    {
+      "name": "passenger_count",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "trip_distance",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "RatecodeID",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "store_and_fwd_flag",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "PULocationID",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "DOLocationID",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "payment_type",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "fare_amount",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "extra",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mta_tax",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tip_amount",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tolls_amount",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "improvement_surcharge",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_amount",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "congestion_surcharge",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "airport_fee",
+      "arrow_type": "double",
+      "nullable": true
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across the entire Jan 2023 file (preserves proportional tail NULL rate ~2.34%).",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_yellow_2023_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 2088205,
+          "file_sha256": "b407ac8d44e9fcb705dfe1b8969b0f6fb67f14873955debc87fbbe52f101d384",
+          "row_order_digest": "96778d938162d52602b4ee3696164be01333858f1af4a87c0f619076a797a347",
+          "row_multiset_digest": "e0f9f56fe21eb4d4606b43110f7e0bde7a79b6414f1b6675f6ff65a2e92e6cab",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 220,
+            "null_count": 0,
+            "run_count": 96661,
+            "avg_run_length": 1.034543,
+            "max_run_length": 5,
+            "boundary_density": 0.96661
+          }
+        },
+        "ordered": {
+          "filename": "nyc_tlc_yellow_2023_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_dropoff_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "DOLocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "VendorID",
+                "direction": "asc"
+              },
+              {
+                "column": "payment_type",
+                "direction": "asc"
+              },
+              {
+                "column": "total_amount",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 2123799,
+          "file_sha256": "badef3ba4ed8e53a3b836a790d1c906996aaf05c3d0a516bf0da082eec269b67",
+          "row_order_digest": "ce75d7cf3deb1bb42b7450bd115861c67f529c4fcabad32bcd01991dd361b3d2",
+          "row_multiset_digest": "e0f9f56fe21eb4d4606b43110f7e0bde7a79b6414f1b6675f6ff65a2e92e6cab",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 220,
+            "null_count": 0,
+            "run_count": 220,
+            "avg_run_length": 454.545455,
+            "max_run_length": 5225,
+            "boundary_density": 0.0022
+          }
+        }
+      }
+    },
+    "large": {
+      "description": "Full Jan 2023 Yellow Taxi month (3,066,766 rows).",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_yellow_2023_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 3066766,
+          "row_groups": 47,
+          "size_bytes": 50239072,
+          "file_sha256": "21cf82c1333805c88333605ab2be0569ff61f4bab2c2be8062acc11f567228a8",
+          "row_order_digest": "33f4de33ae6693a62a7fad045a4bdb872bbd44bd18606c2d37bba98fa8de2d6a",
+          "row_multiset_digest": "b7e8364caf92a5f4e45ab7e001631aa4609ef0c4639bb8b1dd1bd89a31157a6f",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 3066766,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 2860674,
+            "avg_run_length": 1.072043,
+            "max_run_length": 18,
+            "boundary_density": 0.9327982637
+          }
+        },
+        "ordered": {
+          "filename": "nyc_tlc_yellow_2023_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_dropoff_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "DOLocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "VendorID",
+                "direction": "asc"
+              },
+              {
+                "column": "payment_type",
+                "direction": "asc"
+              },
+              {
+                "column": "total_amount",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 3066766,
+          "row_groups": 47,
+          "size_bytes": 57318433,
+          "file_sha256": "e0c2aa3737f75023bc5b8bb20bede7b141839b409eed6784466a2e025f446619",
+          "row_order_digest": "a7ebf56887484b3dc8ce2b8f2d96af1f65824e2d5d6612820bc71da3471302e6",
+          "row_multiset_digest": "b7e8364caf92a5f4e45ab7e001631aa4609ef0c4639bb8b1dd1bd89a31157a6f",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 3066766,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 257,
+            "avg_run_length": 11932.941634,
+            "max_run_length": 160030,
+            "boundary_density": 8.38016e-05
+          }
+        }
+      }
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "pyarrow": "27.0.0"
+  }
+}
