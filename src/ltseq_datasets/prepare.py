@@ -297,9 +297,11 @@ def prepare_profile(
         "verify_prepared": 0.0,
     }
     fetch_results: list[FetchResult] = []
+    t_check = time.perf_counter()
     verified_variants, missing_paths = _check_existing_prepared(
         cache_dir, manifest, manifest_digest, profile_name, profile
     )
+    timings["verify_prepared"] += time.perf_counter() - t_check
 
     all_replayed = len(missing_paths) == 0
     if not all_replayed:
@@ -331,7 +333,7 @@ def prepare_profile(
                 manifest.schema,
                 is_cached_replay=False,
             )
-        timings["verify_prepared"] = time.perf_counter() - t_verify
+        timings["verify_prepared"] += time.perf_counter() - t_verify
 
     if "original" in verified_variants and "ordered" in verified_variants:
         verify_original_and_ordered_membership(
