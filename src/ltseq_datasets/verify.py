@@ -121,12 +121,13 @@ def _compare_pair_arrays(
     """Compare adjacent element pairs under ``nulls_last`` semantics.
 
     Returns ``(violation_mask, equal_mask)`` as non-null ``pa.bool_()`` arrays.
-    Matches PyArrow's ``sort_indices`` order with ``null_placement='at_end'``:
+    Matches DuckDB's ``ORDER BY ... NULLS LAST`` order:
     - ``NULL == NULL``
     - non-NULL before ``NULL`` is in order
     - ``NULL`` before non-NULL is a violation
-    - for float32/float64, ``NaN == NaN``, non-NaN before ``NaN`` is in order
-      (both ASC and DESC), and ``NaN`` before non-NaN is a violation
+    - for float32/float64, ``NaN == NaN``; in ASC, ``NaN`` is after ``+inf`` and
+      before ``NULL``; in DESC, ``NaN`` comes first (before ``+inf``) and ``NULL``
+      is still last
     """
     n = len(curr_arr)
     if n == 0:
@@ -154,10 +155,11 @@ def _compare_pair_arrays(
         val_viol = pc.and_(comparable, _as_non_null_bool(raw_viol))
         val_eq = pc.and_(comparable, _as_non_null_bool(raw_eq))
 
-        violation = pc.or_(prev_only_null, pc.or_(prev_only_nan, val_viol))
+        nan_viol = prev_only_nan if asc else curr_only_nan
+        violation = pc.or_(prev_only_null, pc.or_(nan_viol, val_viol))
         equal = pc.or_(both_null, pc.or_(both_nan, val_eq))
-        # curr_only_null and curr_only_nan are strictly in order (neither violation nor equal).
-        del curr_only_null, curr_only_nan
+        # curr_only_null is strictly in order; the opposite NaN transition is strictly in order.
+        del curr_only_null
         return _as_non_null_bool(violation), _as_non_null_bool(equal)
 
     raw_viol = pc.less(curr_arr, prev_arr) if asc else pc.greater(curr_arr, prev_arr)

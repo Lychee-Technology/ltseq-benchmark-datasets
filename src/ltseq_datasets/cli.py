@@ -171,6 +171,7 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         args.profile,
         cache_dir,
         offline=args.offline,
+        mem_limit=args.mem_limit,
     )
     _emit(report, as_json=True)
     return 0
@@ -267,12 +268,24 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_dataset_args(p_prep)
     p_prep.add_argument("--profile", required=True, help="Profile name (e.g. small, large)")
     p_prep.add_argument("--offline", action="store_true")
+    p_prep.add_argument(
+        "--mem-limit",
+        default=None,
+        metavar="SIZE",
+        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+    )
     p_prep.set_defaults(func=_cmd_prepare)
 
     p_mat = sub.add_parser("materialize", help="Fetch, prepare, and verify a dataset profile")
     _add_common_dataset_args(p_mat)
     p_mat.add_argument("--profile", required=True, help="Profile name (e.g. small, large)")
     p_mat.add_argument("--offline", action="store_true")
+    p_mat.add_argument(
+        "--mem-limit",
+        default=None,
+        metavar="SIZE",
+        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+    )
     p_mat.set_defaults(func=_cmd_prepare)
 
     p_ver = sub.add_parser("verify", help="Verify cached prepared variants for a profile")

@@ -471,7 +471,7 @@ class DatasetManifest:
         raw_tools = _require_dict(d.get("tool_versions"), "tool_versions")
         tool_versions = {
             k: _require_non_empty_str(raw_tools.get(k), f"tool_versions.{k}")
-            for k in ("catalog_package", "python", "pyarrow")
+            for k in ("catalog_package", "python", "duckdb", "pyarrow")
         }
 
         manifest = cls(
