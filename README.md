@@ -10,15 +10,15 @@ This repository exists to measure **performance changes across LTSeq versions** 
 
 ## Download & Canonical Conversion Pipeline
 
-Beyond downloading and SHA-256-verifying upstream archives, `ltseq-datasets prepare` / `materialize` parses and normalizes every supported source format (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) into unified **Parquet v2 (`version="2.6"`, `data_page_version="2.0"`) with ZSTD (`compression_level=3`)**, dictionary encoding, statistics, and pinned row-group sizes (`16,384` for `small`, `65,536` for `large`). Both `original` and `ordered` variants are written in this canonical layout and verified for identical row membership; see [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for format rationale and trade-offs.
+Beyond downloading and SHA-256-verifying upstream archives, `ltseq-datasets prepare` / `materialize` uses **DuckDB (`2.0.1`)** (with automatic out-of-core disk spilling and optional `--mem-limit`) to parse and normalize every supported source format (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) into unified **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes (`16,384` for `small`, `65,536` for `large`). Both `original` and `ordered` variants are written in this canonical layout and verified for identical row membership via PyArrow; see [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for format rationale and trade-offs.
 
 ## Snapshot `v0.1.0` Datasets
 
 | Dataset ID | Source Format | Full Rows | Ordering (`ordered` variant) | License / Terms | Manifest Digest |
 |---|---|---:|---|---|---|
-| `nyc_tlc_yellow_2023` | `parquet` | 3,066,766 | `PULocationID ASC, tpep_pickup_datetime ASC, ...` | NYC Open Data / NYC.gov Terms | `abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b` |
-| `gh_archive_2024_01` | `gh_archive_ndjson_gz` (10-col metadata-only) | 1,093,939 | `actor_id ASC, created_at ASC, id ASC` | GH Archive (MIT/CC-BY-4.0), payload stripped | `f3be953acb8f35161a5c6c0331b2697e0dde09a119dff7ee855cb0a91b8c43f7` |
-| `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8) | 7,753,171 | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | **CC0 1.0** (Public Domain) | `2b47629e98a1adf3f3712f260c31b3707ccd8ff3dee96e5b61ce0002fb66b5ef` |
+| `nyc_tlc_yellow_2023` | `parquet` | 3,066,766 | `PULocationID ASC, tpep_pickup_datetime ASC, ...` | NYC Open Data / NYC.gov Terms | `2df8662b939b3b9d4e97738b60abc17786548105937a70379cd055065fbb8290` |
+| `gh_archive_2024_01` | `gh_archive_ndjson_gz` (10-col metadata-only) | 1,093,939 | `actor_id ASC, created_at ASC, id ASC` | GH Archive (MIT/CC-BY-4.0), payload stripped | `9a051476a7e9d4cf243faaf0537581273ad3c0008007729c51f16bb27c7e5cdd` |
+| `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8) | 7,753,171 | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | **CC0 1.0** (Public Domain) | `8cba7c3eeb86145f342752e3077014733d12ebbba2cdc270e3217d60e48c515d` |
 
 Every dataset provides `small` (`100,000`-row `uniform_stride` slice) and `large` (`full`) profiles in both `original` and `ordered` variants with verified identical row membership. **ClickBench `hits` is excluded** due to its `CC BY-NC-SA 4.0` NonCommercial clause (see [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md)).
 
@@ -37,7 +37,7 @@ uv run ltseq-datasets check-catalog
 uv run ltseq-datasets materialize nyc_tlc_yellow_2023 \
   --snapshot v0.1.0 \
   --profile small \
-  --expected-manifest-digest abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b \
+  --expected-manifest-digest 2df8662b939b3b9d4e97738b60abc17786548105937a70379cd055065fbb8290 \
   --cache-dir ~/.cache/ltseq-benchmark-datasets \
   --json
 
@@ -46,7 +46,7 @@ uv run ltseq-datasets materialize nyc_tlc_yellow_2023 \
   --snapshot v0.1.0 \
   --profile small \
   --offline \
-  --expected-manifest-digest abf03211273ba2f4442128bfe25683c275a222c96241bfe227af281a83bc900b \
+  --expected-manifest-digest 2df8662b939b3b9d4e97738b60abc17786548105937a70379cd055065fbb8290 \
   --cache-dir ~/.cache/ltseq-benchmark-datasets \
   --json
 
@@ -88,7 +88,7 @@ try:
         profile_name="small",
         cache_dir=Path("/path/to/cache"),
         offline=True,
-        expected_manifest_digest="f3be953acb8f35161a5c6c0331b2697e0dde09a119dff7ee855cb0a91b8c43f7",
+        expected_manifest_digest="9a051476a7e9d4cf243faaf0537581273ad3c0008007729c51f16bb27c7e5cdd",
     )
 except DatasetCatalogError as exc:
     # Always includes exc.reason_code and exc.suppress_comparison == True
