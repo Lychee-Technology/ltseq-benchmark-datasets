@@ -158,8 +158,8 @@
           "row_groups": 7,
           "size_bytes": 1841197,
           "file_sha256": "9243c3ef7ae2e94e65019887a6403cee074c6e448007303032d90dfd4fafdf87",
-          "row_order_digest": "0f8d02b902847d8bc14ee815880d113c32189139a9beac283928534aaed9b85b",
-          "row_multiset_digest": "8437a6c7ad1ff2ea61cdbb65a0a2eb94636dd37298a524bb86f793f55e042464",
+          "row_order_digest": "079f6b1c7011d6b735ea57a29fcb08995b83163c855f40de35deceff31834aee",
+          "row_multiset_digest": "188d1d1772097065e83e9653edbe7cea1a4a34387656c9b2430916015d79fa3f",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 100000,
@@ -212,8 +212,8 @@
           "row_groups": 7,
           "size_bytes": 1831864,
           "file_sha256": "7f6999028124406fb6c8669d8394847b41d5fdcafd3fb5911c8a4fee39493df0",
-          "row_order_digest": "4b7dbebe89e77fd4366d73f700b5a1cf2dd3fd2ce60714bfe797721917e9150c",
-          "row_multiset_digest": "8437a6c7ad1ff2ea61cdbb65a0a2eb94636dd37298a524bb86f793f55e042464",
+          "row_order_digest": "b26122b4f5386c4f79e7642607c6f321397a802ab746c57fcb3d4b6d0c06aedc",
+          "row_multiset_digest": "188d1d1772097065e83e9653edbe7cea1a4a34387656c9b2430916015d79fa3f",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 100000,
@@ -248,8 +248,8 @@
           "row_groups": 47,
           "size_bytes": 51088609,
           "file_sha256": "88d6d0d7a1491ac82463e5256d2f118985fb91d4633d4f96a2ea0987b6b3fad1",
-          "row_order_digest": "00ad2337c406eda6333f0fe9b13ac37ec95ab9c4f311f9cd12d70595a754acdb",
-          "row_multiset_digest": "1ebf3b73c794d8569480de84d29e35d84e94e12b56221d20b9ac2d3f26c02978",
+          "row_order_digest": "42ff0d0d6fcfe63d0b082f325318d5c8d4dedb03f9ee5009f2cb9f2944a9f4ea",
+          "row_multiset_digest": "635f66e1465a8e07ee54595f3b13fa3a33d719116b4248873f4073232a11e274",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 3066766,
@@ -302,8 +302,8 @@
           "row_groups": 47,
           "size_bytes": 41164103,
           "file_sha256": "3a6baba762a1d20e32bc4093a4c4af5bde779410d9c04e6159b66b94d2e1208a",
-          "row_order_digest": "ecd2730ea94dd8ac39e1d0cf57865fdf6a5e9c3c4a025fb793da86ec437e0da7",
-          "row_multiset_digest": "1ebf3b73c794d8569480de84d29e35d84e94e12b56221d20b9ac2d3f26c02978",
+          "row_order_digest": "fd4bd37fc74ebcb497cc29c86f2d10da87c1173a6d24455d30ba37ce56032d8f",
+          "row_multiset_digest": "635f66e1465a8e07ee54595f3b13fa3a33d719116b4248873f4073232a11e274",
           "boundary_stats": {
             "key_column": "PULocationID",
             "row_count": 3066766,
@@ -321,7 +321,6 @@
   "tool_versions": {
     "catalog_package": "0.1.0",
     "python": "3.13.18",
-    "duckdb": "2.0.1",
-    "pyarrow": "27.0.0"
+    "duckdb": "2.0.1"
   }
 }

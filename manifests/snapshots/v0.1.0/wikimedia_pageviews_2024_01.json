@@ -89,8 +89,8 @@
           "row_groups": 7,
           "size_bytes": 1235107,
           "file_sha256": "719c18c1973574dca96ec9e46b276991ce1a62bb24f952d500fc7e8835c4f811",
-          "row_order_digest": "df19452c2600ca7bc54b09ec0e30de5e548b3be9fafe3cd8b166a2c262a8157d",
-          "row_multiset_digest": "d2d878f0f3ae51a04b5807773f2a8da0bafbb60eb815db34a574dc51d5519467",
+          "row_order_digest": "fce4acdd3e97ec20c6cb582ac20d452834f98b6b2e2efad1d8feedbf278fa084",
+          "row_multiset_digest": "7ebdd582636463a27270370dc58617d6d9442b40b1ead7e1c20d66768d4a0bc3",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 100000,
@@ -131,8 +131,8 @@
           "row_groups": 7,
           "size_bytes": 1322053,
           "file_sha256": "77eaa0f39bc6b6032c56f43e44843557eab16bc18ad0d59eb894e99b8dbd0c80",
-          "row_order_digest": "c00e7860111611ab8b287f667c569711b88423b0402b54c327f8c95cbdf17905",
-          "row_multiset_digest": "d2d878f0f3ae51a04b5807773f2a8da0bafbb60eb815db34a574dc51d5519467",
+          "row_order_digest": "b5802995309bf1ac76dfff38b8ab2ac84566a8cc815da6540a5e053559b87e09",
+          "row_multiset_digest": "7ebdd582636463a27270370dc58617d6d9442b40b1ead7e1c20d66768d4a0bc3",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 100000,
@@ -167,8 +167,8 @@
           "row_groups": 119,
           "size_bytes": 68370815,
           "file_sha256": "eabcf77ddcf41ef9d0e14a9350615dd0f52661f034988e5df5b28c599e27ab8c",
-          "row_order_digest": "c089219fa2264369d752816ddfd51669aa7039b8b16f9a65b1d9d9e32da090b4",
-          "row_multiset_digest": "15e8cc1c8016d4f7fab97f349a5472a6746225a4e5a5c26679fa4e9de6c89b1d",
+          "row_order_digest": "6807fa9be1e8840a508bb0bfd11405a05b21bd37d59af662b7da5118296539cf",
+          "row_multiset_digest": "3ed5e7a59a57d263a324acdbcba4391365ee59bf82be17bafa1541aa0c7a8aec",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 7753171,
@@ -209,8 +209,8 @@
           "row_groups": 119,
           "size_bytes": 72735646,
           "file_sha256": "251862fad733ee649620474623360c99a03f89147480c8362c9c13b0e8b2b109",
-          "row_order_digest": "a0a3cccc058b7db7d6cb59969b864de8d062b7069dfbbfc774e912c10b6550db",
-          "row_multiset_digest": "15e8cc1c8016d4f7fab97f349a5472a6746225a4e5a5c26679fa4e9de6c89b1d",
+          "row_order_digest": "9a1f987c4f73f45803119df1f201704b4002d6bac0067f8d48fff62cf7326129",
+          "row_multiset_digest": "3ed5e7a59a57d263a324acdbcba4391365ee59bf82be17bafa1541aa0c7a8aec",
           "boundary_stats": {
             "key_column": "count_views",
             "row_count": 7753171,
@@ -228,7 +228,6 @@
   "tool_versions": {
     "catalog_package": "0.1.0",
     "python": "3.13.18",
-    "duckdb": "2.0.1",
-    "pyarrow": "27.0.0"
+    "duckdb": "2.0.1"
   }
 }
