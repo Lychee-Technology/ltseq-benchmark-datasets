@@ -136,6 +136,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
 
     build_dir = tmp_path / "manifest_build"
     variants: dict[str, dict[str, Any]] = {}
+    out_schema = None
     for vname, ordering in (("original", source_ord), ("ordered", sorted_ord)):
         filename = f"fixture_{vname}.parquet"
         dest = build_dir / vname / filename
@@ -143,6 +144,8 @@ def synthetic_catalog(tmp_path: Path, local_server):
         write_canonical_parquet(vtable, dest, layout, row_group_size=4)
         fsha, fsize = sha256_file(dest)
         pf = pq.ParquetFile(dest)
+        if out_schema is None:
+            out_schema = pf.schema_arrow
         variants[vname] = {
             "filename": filename,
             "ordering": {
@@ -193,7 +196,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
         ],
         "schema": [
             {"name": f.name, "arrow_type": str(f.type), "nullable": f.nullable}
-            for f in raw_table.schema
+            for f in (out_schema or raw_table.schema)
         ],
         "physical_layout": {
             "format": layout.format,

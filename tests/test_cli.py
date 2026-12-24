@@ -173,8 +173,11 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
         "wikimedia_pageviews_2024_01",
     }
     for ds in ds_by_id.values():
+        assert ds["tool_versions"]["duckdb"]
         assert ds["tool_versions"]["pyarrow"]
-        assert ds["sources"] and all(s["url"].startswith("https://") for s in ds["sources"])
+        assert ds["sources"] and all(
+            s["url"].startswith("https://") and len(s["sha256"]) == 64 for s in ds["sources"]
+        )
         for profile_name in ("small", "large"):
             for variant_name in ("original", "ordered"):
                 out_info = ds["parquet_outputs"][profile_name][variant_name]

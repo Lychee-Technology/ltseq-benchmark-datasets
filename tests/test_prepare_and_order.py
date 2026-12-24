@@ -73,7 +73,8 @@ def test_multi_file_tie_breaking_and_identical_row_membership(tmp_path: Path) ->
     write_canonical_parquet(ordered, p_ord, layout, row_group_size=2)
     assert verify_parquet_order(p_ord, [SortKeySpec("k", "asc")]).passed is True
 
-    # Writing identical table twice with canonical layout produces identical file SHA-256.
+    # Writing identical table twice with canonical DuckDB layout produces identical file SHA-256.
+    assert pq.ParquetFile(p_ord).metadata.created_by.startswith("DuckDB")
     p_ord_2 = tmp_path / "ord2.parquet"
     write_canonical_parquet(ordered, p_ord_2, layout, row_group_size=2)
     assert sha256_file(p_ord) == sha256_file(p_ord_2)

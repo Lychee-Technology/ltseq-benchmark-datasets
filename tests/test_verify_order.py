@@ -80,7 +80,7 @@ def test_missing_sort_key_fails_even_on_empty_or_one_row_file(tmp_path: Path) ->
     assert rep_one.missing_keys == ("missing_col",)
 
 
-def test_nan_ordering_matches_pyarrow_sort_indices(tmp_path: Path) -> None:
+def test_nan_ordering_matches_duckdb_sort(tmp_path: Path) -> None:
     asc_path = tmp_path / "nan_asc.parquet"
     pq.write_table(
         pa.table({"x": [float("-inf"), -1.0, 0.0, 2.0, float("inf"), float("nan"), None]}),
@@ -88,14 +88,18 @@ def test_nan_ordering_matches_pyarrow_sort_indices(tmp_path: Path) -> None:
     )
     assert verify_parquet_order(asc_path, [SortKeySpec("x", "asc")]).passed is True
 
+    # DuckDB DESC NULLS LAST orders: [nan, +inf, ..., -inf, NULL]
     desc_path = tmp_path / "nan_desc.parquet"
     pq.write_table(
-        pa.table({"x": [float("inf"), 2.0, 0.0, -1.0, float("-inf"), float("nan"), None]}),
+        pa.table({"x": [float("nan"), float("inf"), 2.0, 0.0, -1.0, float("-inf"), None]}),
         desc_path,
     )
     assert verify_parquet_order(desc_path, [SortKeySpec("x", "desc")]).passed is True
 
-    bad_nan_path = tmp_path / "nan_bad.parquet"
-    pq.write_table(pa.table({"x": [float("nan"), 1.0]}), bad_nan_path)
-    assert verify_parquet_order(bad_nan_path, [SortKeySpec("x", "asc")]).passed is False
-    assert verify_parquet_order(bad_nan_path, [SortKeySpec("x", "desc")]).passed is False
+    bad_asc = tmp_path / "nan_bad_asc.parquet"
+    pq.write_table(pa.table({"x": [float("nan"), 1.0]}), bad_asc)
+    assert verify_parquet_order(bad_asc, [SortKeySpec("x", "asc")]).passed is False
+
+    bad_desc = tmp_path / "nan_bad_desc.parquet"
+    pq.write_table(pa.table({"x": [1.0, float("nan")]}), bad_desc)
+    assert verify_parquet_order(bad_desc, [SortKeySpec("x", "desc")]).passed is False

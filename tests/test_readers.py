@@ -270,6 +270,7 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
         sel = SelectionSpec("full", None, "all rows")
         build_dir = tmp_path / "b"
         variants = {}
+        out_schema = None
         for vname, ord_spec in (
             (
                 "original",
@@ -284,9 +285,14 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
                 ),
             ),
         ):
+            import pyarrow.parquet as pq
+
             dest = build_dir / f"{vname}.parquet"
             vt = build_variant_table([tbl], sel, ord_spec)
             write_canonical_parquet(vt, dest, layout, row_group_size=2)
+            pf = pq.ParquetFile(dest)
+            if out_schema is None:
+                out_schema = pf.schema_arrow
             fsha, fsize = sha256_file(dest)
             variants[vname] = {
                 "filename": f"{vname}.parquet",
@@ -296,8 +302,8 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
                     "null_order": ord_spec.null_order,
                     "tie_breaker": ord_spec.tie_breaker,
                 },
-                "row_count": vt.num_rows,
-                "row_groups": 2,
+                "row_count": pf.metadata.num_rows,
+                "row_groups": pf.num_row_groups,
                 "size_bytes": fsize,
                 "file_sha256": fsha,
                 "row_order_digest": compute_row_order_digest(dest),
@@ -342,7 +348,7 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
             ],
             "schema": [
                 {"name": f.name, "arrow_type": str(f.type), "nullable": f.nullable}
-                for f in tbl.schema
+                for f in (out_schema or tbl.schema)
             ],
             "physical_layout": {
                 "format": "parquet",
