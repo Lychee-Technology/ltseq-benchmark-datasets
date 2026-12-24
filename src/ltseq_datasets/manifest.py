@@ -23,6 +23,7 @@ _VALID_ORDERING_MODES = frozenset({"source", "sorted"})
 _VALID_SELECTION_STRATEGIES = frozenset({"full", "uniform_stride"})
 _VALID_COMPRESSIONS = frozenset({"zstd", "snappy", "gzip", "none"})
 _VALID_ACCESS_MODES = frozenset({"anonymous_https"})
+_VALID_SOURCE_FORMATS = frozenset({"parquet", "gh_archive_ndjson_gz", "wikimedia_pageviews_gz"})
 
 
 def _require_hex64(value: Any, field_name: str) -> str:
@@ -112,6 +113,7 @@ class SourceFileSpec:
     size_bytes: int
     sha256: str
     format: str
+    source_timestamp: str | None = None
     etag: str | None = None
     last_modified: str | None = None
 
@@ -123,8 +125,31 @@ class SourceFileSpec:
         if not (url.startswith("https://") or url.startswith("http://")):
             raise ManifestError(f"Field '{prefix}.url' must use http:// or https://")
         fmt = _require_non_empty_str(d.get("format"), f"{prefix}.format")
-        if fmt != "parquet":
+        if fmt not in _VALID_SOURCE_FORMATS:
             raise ManifestError(f"Unsupported source format {fmt!r} in {prefix}")
+        source_timestamp = d.get("source_timestamp")
+        if source_timestamp is not None and (
+            not isinstance(source_timestamp, str) or not source_timestamp.strip()
+        ):
+            raise ManifestError(
+                f"Field '{prefix}.source_timestamp' must be a non-empty string or null"
+            )
+        if fmt == "wikimedia_pageviews_gz":
+            if source_timestamp is None:
+                raise ManifestError(
+                    f"Field '{prefix}.source_timestamp' is required for format 'wikimedia_pageviews_gz'"
+                )
+            from datetime import UTC, datetime
+
+            try:
+                parsed = datetime.fromisoformat(source_timestamp.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    raise ValueError("timestamp must include timezone (e.g. 'Z')")
+                parsed.astimezone(UTC)
+            except ValueError as exc:
+                raise ManifestError(
+                    f"Invalid ISO-8601 UTC source_timestamp {source_timestamp!r} in {prefix}: {exc}"
+                ) from exc
         return cls(
             source_id=_require_non_empty_str(d.get("source_id"), f"{prefix}.source_id"),
             filename=_require_non_empty_str(d.get("filename"), f"{prefix}.filename"),
@@ -133,6 +158,7 @@ class SourceFileSpec:
             size_bytes=_require_int(d.get("size_bytes"), f"{prefix}.size_bytes", minimum=1),
             sha256=_require_hex64(d.get("sha256"), f"{prefix}.sha256"),
             format=fmt,
+            source_timestamp=source_timestamp,
             etag=d.get("etag"),
             last_modified=d.get("last_modified"),
         )

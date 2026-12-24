@@ -58,6 +58,11 @@ from ltseq_datasets.prepare import (
     verify_profile,
     write_canonical_parquet,
 )
+from ltseq_datasets.readers import (
+    GH_ARCHIVE_SCHEMA,
+    WIKIMEDIA_PAGEVIEWS_SCHEMA,
+    read_source_table,
+)
 from ltseq_datasets.verify import (
     OrderReport,
     OrderViolation,
@@ -76,6 +81,7 @@ __all__ = [
     "DatasetCatalogError",
     "DatasetManifest",
     "FetchResult",
+    "GH_ARCHIVE_SCHEMA",
     "ManifestDigestMismatchError",
     "ManifestError",
     "OrderReport",
@@ -98,6 +104,7 @@ __all__ = [
     "VariantSpec",
     "VariantVerificationResult",
     "VerificationError",
+    "WIKIMEDIA_PAGEVIEWS_SCHEMA",
     "__version__",
     "build_variant_table",
     "canonical_json_bytes",
@@ -115,6 +122,7 @@ __all__ = [
     "prepare_profile",
     "prepared_variant_path",
     "raw_cache_path",
+    "read_source_table",
     "receipt_path",
     "resolve_manifest",
     "select_indices",

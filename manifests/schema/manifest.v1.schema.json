@@ -64,7 +64,8 @@
           "revision": { "type": "string", "minLength": 1 },
           "size_bytes": { "type": "integer", "minimum": 1 },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "format": { "enum": ["parquet"] },
+          "format": { "enum": ["parquet", "gh_archive_ndjson_gz", "wikimedia_pageviews_gz"] },
+          "source_timestamp": { "type": ["string", "null"] },
           "etag": { "type": ["string", "null"] },
           "last_modified": { "type": ["string", "null"] }
         }

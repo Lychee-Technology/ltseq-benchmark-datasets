@@ -30,6 +30,7 @@ from ltseq_datasets.manifest import (
     VariantSpec,
     resolve_manifest,
 )
+from ltseq_datasets.readers import read_source_table
 from ltseq_datasets.verify import (
     VariantVerificationResult,
     verify_original_and_ordered_membership,
@@ -312,7 +313,10 @@ def prepare_profile(
             timings["fetch"] += fres.fetch_seconds
             timings["verify_raw"] += fres.verify_seconds
 
-        raw_tables = [pq.read_table(fres.path) for fres in fetch_results]
+        raw_tables = [
+            read_source_table(src, fres.path)
+            for src, fres in zip(manifest.sources, fetch_results, strict=True)
+        ]
 
         for vname, vpath in missing_paths.items():
             variant = profile.variants[vname]
