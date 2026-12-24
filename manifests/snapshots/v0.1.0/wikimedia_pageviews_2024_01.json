@@ -1,0 +1,233 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "wikimedia_pageviews_2024_01",
+  "title": "Wikimedia Analytics Pageviews (2024-01-15 12:00 UTC)",
+  "description": "Hourly Wikimedia project pageviews dump under CC0 1.0 Public Domain dedication. Exercises high-cardinality multilingual UTF-8 strings (page_title), domain codes, large-scale sorting, aggregation, and mixed DESC/ASC compound order verification.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "Wikimedia Foundation Analytics",
+    "source_page_url": "https://dumps.wikimedia.org/other/pageviews/readme.html",
+    "license_name": "CC0 1.0 Universal (Public Domain Dedication)",
+    "terms_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Wikimedia Foundation Analytics hourly pageviews dataset (CC0 1.0).",
+    "disclaimer": null,
+    "redistribution_allowed": false,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T21:16:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "wikimedia_pageviews_2024_01_15_12",
+      "filename": "pageviews-20240115-120000.gz",
+      "url": "https://dumps.wikimedia.org/other/pageviews/2024/2024-01/pageviews-20240115-120000.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 18:58:29 GMT",
+      "size_bytes": 65653268,
+      "sha256": "c0e28485f8b05c6b357b7b6ca1e182327e158c62563c628f201207543c998efa",
+      "format": "wikimedia_pageviews_gz",
+      "source_timestamp": "2024-01-15T12:00:00Z",
+      "etag": "\"65a58055-3e9ca14\"",
+      "last_modified": "Mon, 15 Jan 2024 18:58:29 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "hour_ts",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "domain_code",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "page_title",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "count_views",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "response_size",
+      "arrow_type": "int64",
+      "nullable": false
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across the 2024-01-15 12:00 UTC Wikimedia pageviews dump.",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "wikimedia_pageviews_2024_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1460531,
+          "file_sha256": "9e9efd03cf95675c4b4bfe5973308a472608c238062c174127a93b297a57d7c0",
+          "row_order_digest": "a3913d77fa651bf5cb8c02b2bcf0cb9817ca3a9f6eb0dbcd057a99100492722b",
+          "row_multiset_digest": "9b70215e77f699592ca8ef2d0c566a1bc391c416e7b02dcebca6cf37f83bb772",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 100000,
+            "distinct_values": 217,
+            "null_count": 0,
+            "run_count": 60167,
+            "avg_run_length": 1.662041,
+            "max_run_length": 40,
+            "boundary_density": 0.60167
+          }
+        },
+        "ordered": {
+          "filename": "wikimedia_pageviews_2024_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "count_views",
+                "direction": "desc"
+              },
+              {
+                "column": "domain_code",
+                "direction": "asc"
+              },
+              {
+                "column": "page_title",
+                "direction": "asc"
+              },
+              {
+                "column": "hour_ts",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1528427,
+          "file_sha256": "8fafc5839de1d560f6c1c57ab9725ed93101dae3af9d76e533d78e08412a2d2a",
+          "row_order_digest": "1ac00994456b2a5adc7d0666e60733a9f2c6a7b8737bd31745ae3a6a43dc262f",
+          "row_multiset_digest": "9b70215e77f699592ca8ef2d0c566a1bc391c416e7b02dcebca6cf37f83bb772",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 100000,
+            "distinct_values": 217,
+            "null_count": 0,
+            "run_count": 217,
+            "avg_run_length": 460.829493,
+            "max_run_length": 59029,
+            "boundary_density": 0.00217
+          }
+        }
+      }
+    },
+    "large": {
+      "description": "Full 2024-01-15 12:00 UTC Wikimedia pageviews dump (~7.75M rows).",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "wikimedia_pageviews_2024_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 7753171,
+          "row_groups": 119,
+          "size_bytes": 82621413,
+          "file_sha256": "4e6de5a4711f53c94640646f6b3fcb5e71eb8341e1e86db2526271af18eb6935",
+          "row_order_digest": "11efd0f0157796be144d64b23e21403f1d90b37f9732edc94ec33e379d492ded",
+          "row_multiset_digest": "db4c926845d79d8c11fdb35b4fecaa5619c7bff058ba6bab73b72cc33ca66c2c",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 7753171,
+            "distinct_values": 1227,
+            "null_count": 0,
+            "run_count": 4602882,
+            "avg_run_length": 1.684417,
+            "max_run_length": 405,
+            "boundary_density": 0.5936773483
+          }
+        },
+        "ordered": {
+          "filename": "wikimedia_pageviews_2024_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "count_views",
+                "direction": "desc"
+              },
+              {
+                "column": "domain_code",
+                "direction": "asc"
+              },
+              {
+                "column": "page_title",
+                "direction": "asc"
+              },
+              {
+                "column": "hour_ts",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 7753171,
+          "row_groups": 119,
+          "size_bytes": 86757919,
+          "file_sha256": "046e2ab94682606573f16850d559edd660a6c3ae0c2ccd763b92eaeb438d3c99",
+          "row_order_digest": "b9fb876be7e3eb63e6a590931ba21ecbeead77ef2b27d9fa9aac1b788216d24d",
+          "row_multiset_digest": "db4c926845d79d8c11fdb35b4fecaa5619c7bff058ba6bab73b72cc33ca66c2c",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 7753171,
+            "distinct_values": 1227,
+            "null_count": 0,
+            "run_count": 1227,
+            "avg_run_length": 6318.802771,
+            "max_run_length": 4579080,
+            "boundary_density": 0.0001582578
+          }
+        }
+      }
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "pyarrow": "27.0.0"
+  }
+}

@@ -1,0 +1,286 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "gh_archive_2024_01",
+  "title": "GH Archive Public GitHub Event Stream (2024-01-15 12:00\u201315:59 UTC)",
+  "description": "Four consecutive hours of public GitHub event stream metadata from GH Archive, projected to a 10-column metadata-only schema (omitting payload code snippets, commit messages, and emails). Covers sessionization, sequential pattern funnels, high-cardinality repository/actor strings, and real NULL org fields.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "GH Archive (public GitHub Events timeline)",
+    "source_page_url": "https://www.gharchive.org/",
+    "license_name": "GH Archive code MIT / docs CC-BY-4.0; event metadata projected without payload content",
+    "terms_url": "https://github.com/igrigorik/gharchive.org#license",
+    "attribution": "Public GitHub timeline archive collected by GH Archive (https://www.gharchive.org/).",
+    "disclaimer": "Dataset records public GitHub event metadata only; event payload bodies (code, commit messages, emails, comments) are stripped during preparation.",
+    "redistribution_allowed": false,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T21:16:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "gh_archive_2024_01_15_12",
+      "filename": "2024-01-15-12.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-12.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 13:05:33 GMT",
+      "size_bytes": 123277778,
+      "sha256": "0212afd8187544d465fe87a51668c54a91a2a2b3ebe925635c0635daa58ba143",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T12:00:00Z",
+      "etag": "\"9aaf3159d06f29349c26b024a030db1d\"",
+      "last_modified": "Mon, 15 Jan 2024 13:05:33 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_13",
+      "filename": "2024-01-15-13.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-13.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 14:05:35 GMT",
+      "size_bytes": 131071022,
+      "sha256": "2e7a8d9317e0e096420fa4546b5e6c7b06d70366063253edd120c76f9f4ac238",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T13:00:00Z",
+      "etag": "\"8bddd913425155325fd2daf286d79c1c\"",
+      "last_modified": "Mon, 15 Jan 2024 14:05:35 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_14",
+      "filename": "2024-01-15-14.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-14.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 15:05:37 GMT",
+      "size_bytes": 137767498,
+      "sha256": "c95058ad215b7fb7b0b5145ee20e22910bab309c80a15b9df00167dfbbb6329f",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T14:00:00Z",
+      "etag": "\"a44459d09d8fcb0a64c11c78273b1c69\"",
+      "last_modified": "Mon, 15 Jan 2024 15:05:37 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_15",
+      "filename": "2024-01-15-15.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-15.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 16:05:37 GMT",
+      "size_bytes": 135661600,
+      "sha256": "5fb7b0cacd66b97749e3bb7231130a15d4da5c8ade9c7d08aaf6316772e18049",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T15:00:00Z",
+      "etag": "\"b1951c6ab79c949aa9964149569a598c\"",
+      "last_modified": "Mon, 15 Jan 2024 16:05:37 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "id",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "event_type",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "actor_id",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "actor_login",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "repo_id",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "repo_name",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "org_id",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "org_login",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "public",
+      "arrow_type": "bool",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across all 4 hourly GH Archive files.",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "gh_archive_2024_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 3207119,
+          "file_sha256": "01e2fcb30c040383344e2de725f6e3b6a7ebf913acd9319a549c46f903cfea84",
+          "row_order_digest": "e7340fb0e02622b1458d35c6d08bb735905279bf8e8132635437dcef2b9fc2e7",
+          "row_multiset_digest": "11c651d322196746d0a7e7aead0d986f1cae4c2d01ca5cf6a8c8a8d676e41f1c",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 100000,
+            "distinct_values": 41430,
+            "null_count": 0,
+            "run_count": 96493,
+            "avg_run_length": 1.036345,
+            "max_run_length": 8,
+            "boundary_density": 0.96493
+          }
+        },
+        "ordered": {
+          "filename": "gh_archive_2024_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "actor_id",
+                "direction": "asc"
+              },
+              {
+                "column": "created_at",
+                "direction": "asc"
+              },
+              {
+                "column": "id",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 3157881,
+          "file_sha256": "491bda22c6672677c37907ab9ba76a3cc734735819277652459c34358fd6486f",
+          "row_order_digest": "8e57e9ce10e2207c6d4bbef85cc7b8c65772ef8dc146f85a06ed9e3752e0e01c",
+          "row_multiset_digest": "11c651d322196746d0a7e7aead0d986f1cae4c2d01ca5cf6a8c8a8d676e41f1c",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 100000,
+            "distinct_values": 41430,
+            "null_count": 0,
+            "run_count": 41430,
+            "avg_run_length": 2.41371,
+            "max_run_length": 12065,
+            "boundary_density": 0.4143
+          }
+        }
+      }
+    },
+    "large": {
+      "description": "Full 4-hour GH Archive window (2024-01-15 12:00\u201315:59 UTC).",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "gh_archive_2024_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 1093939,
+          "row_groups": 17,
+          "size_bytes": 26166029,
+          "file_sha256": "7e6bc6b437132e1982c2e405849faffdfc83ec2ab92c4aa377c9bd701fab3fd1",
+          "row_order_digest": "c3bc53f34b018c82c16266b85b64db79103b53526a2e18e846e80b51c119c1d6",
+          "row_multiset_digest": "421c18b4b757fae93f8aaaaa2d11f8f010b22d46a2bde4716d657b1cf9b1065e",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 1093939,
+            "distinct_values": 192107,
+            "null_count": 0,
+            "run_count": 1042794,
+            "avg_run_length": 1.049046,
+            "max_run_length": 33,
+            "boundary_density": 0.9532469361
+          }
+        },
+        "ordered": {
+          "filename": "gh_archive_2024_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "actor_id",
+                "direction": "asc"
+              },
+              {
+                "column": "created_at",
+                "direction": "asc"
+              },
+              {
+                "column": "id",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 1093939,
+          "row_groups": 17,
+          "size_bytes": 21050997,
+          "file_sha256": "87219f3a79829efe3c402e19da7cbaf9a91b350c8961951dea57159492f5cc8f",
+          "row_order_digest": "a04c0e6cbc0ed6b13211b0bbf7ed147298c668449a2c6b15ac72761a8876a855",
+          "row_multiset_digest": "421c18b4b757fae93f8aaaaa2d11f8f010b22d46a2bde4716d657b1cf9b1065e",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 1093939,
+            "distinct_values": 192107,
+            "null_count": 0,
+            "run_count": 192107,
+            "avg_run_length": 5.694426,
+            "max_run_length": 132721,
+            "boundary_density": 0.1756103402
+          }
+        }
+      }
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "pyarrow": "27.0.0"
+  }
+}
