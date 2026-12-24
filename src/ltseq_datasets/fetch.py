@@ -1,0 +1,173 @@
+"""Anonymous HTTPS source fetching with pinned SHA-256 verification and offline replay."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import os
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ltseq_datasets.errors import (
+    CacheMissingOfflineError,
+    CorruptedCacheError,
+    SourceUnavailableError,
+    UpstreamBytesChangedError,
+)
+from ltseq_datasets.hashing import sha256_file
+from ltseq_datasets.manifest import SourceFileSpec
+
+USER_AGENT = "ltseq-benchmark-datasets/0.1.0"
+_CHUNK_SIZE = 1024 * 1024
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    source_id: str
+    path: Path
+    size_bytes: int
+    sha256: str
+    from_cache: bool
+    fetch_seconds: float
+    verify_seconds: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source_id": self.source_id,
+            "path": str(self.path),
+            "size_bytes": self.size_bytes,
+            "sha256": self.sha256,
+            "from_cache": self.from_cache,
+            "fetch_seconds": self.fetch_seconds,
+            "verify_seconds": self.verify_seconds,
+        }
+
+
+def raw_cache_path(cache_dir: Path, source: SourceFileSpec) -> Path:
+    """Return the content-addressed cache path for an upstream source file."""
+    return cache_dir / "raw" / source.sha256[:2] / source.sha256 / source.filename
+
+
+def _unlink_quietly(path: Path) -> None:
+    with contextlib.suppress(OSError):
+        path.unlink(missing_ok=True)
+
+
+def fetch_source(
+    source: SourceFileSpec,
+    cache_dir: Path,
+    *,
+    offline: bool = False,
+    timeout_seconds: float = 60.0,
+) -> FetchResult:
+    """Fetch (or verify cached) upstream source file.
+
+    - If the cached file already exists, verify its byte size and SHA-256. Any
+      mismatch raises :class:`CorruptedCacheError` without overwriting it.
+    - If the cached file is missing and ``offline=True``, raises
+      :class:`CacheMissingOfflineError`.
+    - Otherwise streams the file from ``source.url`` into a temporary ``.part``
+      file, hashes on the fly, verifies size and SHA-256, and atomically moves
+      it into place. Any upstream mismatch deletes the temp file and raises
+      :class:`UpstreamBytesChangedError`.
+    """
+    target = raw_cache_path(cache_dir, source)
+
+    if target.exists():
+        t0 = time.perf_counter()
+        actual_sha, actual_size = sha256_file(target)
+        verify_seconds = time.perf_counter() - t0
+        if actual_size != source.size_bytes or actual_sha != source.sha256:
+            raise CorruptedCacheError(
+                f"Corrupted raw cache entry for {source.source_id!r} at {target}: "
+                f"expected ({source.size_bytes} bytes, sha256={source.sha256}), "
+                f"got ({actual_size} bytes, sha256={actual_sha})",
+                details={
+                    "source_id": source.source_id,
+                    "path": str(target),
+                    "expected_size_bytes": source.size_bytes,
+                    "actual_size_bytes": actual_size,
+                    "expected_sha256": source.sha256,
+                    "actual_sha256": actual_sha,
+                },
+            )
+        return FetchResult(
+            source_id=source.source_id,
+            path=target,
+            size_bytes=actual_size,
+            sha256=actual_sha,
+            from_cache=True,
+            fetch_seconds=0.0,
+            verify_seconds=verify_seconds,
+        )
+
+    if offline:
+        raise CacheMissingOfflineError(
+            f"Raw cache missing for {source.source_id!r} in offline mode: {target}",
+            details={
+                "source_id": source.source_id,
+                "expected_cache_path": str(target),
+                "url": source.url,
+                "expected_sha256": source.sha256,
+            },
+        )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(f"{target.name}.part.{os.getpid()}")
+
+    req = urllib.request.Request(source.url, headers={"User-Agent": USER_AGENT})
+    hasher = hashlib.sha256()
+    received = 0
+    t_fetch_start = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
+            while True:
+                chunk = resp.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                out.write(chunk)
+                hasher.update(chunk)
+                received += len(chunk)
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+        _unlink_quietly(part)
+        raise SourceUnavailableError(
+            f"Source {source.source_id!r} unavailable at {source.url}: {exc}",
+            details={
+                "source_id": source.source_id,
+                "url": source.url,
+                "error": str(exc),
+            },
+        ) from exc
+    fetch_seconds = time.perf_counter() - t_fetch_start
+
+    actual_sha = hasher.hexdigest()
+    if received != source.size_bytes or actual_sha != source.sha256:
+        _unlink_quietly(part)
+        raise UpstreamBytesChangedError(
+            f"Upstream bytes changed for {source.source_id!r} ({source.url}): "
+            f"expected ({source.size_bytes} bytes, sha256={source.sha256}), "
+            f"got ({received} bytes, sha256={actual_sha})",
+            details={
+                "source_id": source.source_id,
+                "url": source.url,
+                "expected_size_bytes": source.size_bytes,
+                "actual_size_bytes": received,
+                "expected_sha256": source.sha256,
+                "actual_sha256": actual_sha,
+            },
+        )
+
+    os.replace(part, target)
+    return FetchResult(
+        source_id=source.source_id,
+        path=target,
+        size_bytes=received,
+        sha256=actual_sha,
+        from_cache=False,
+        fetch_seconds=fetch_seconds,
+        verify_seconds=0.0,
+    )

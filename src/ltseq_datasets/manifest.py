@@ -292,7 +292,11 @@ class BoundaryStats:
         density = d.get("boundary_density")
         if isinstance(avg, bool) or not isinstance(avg, (int, float)) or avg < 0:
             raise ManifestError(f"Field '{prefix}.avg_run_length' must be a number >= 0")
-        if isinstance(density, bool) or not isinstance(density, (int, float)) or not (0 <= density <= 1):
+        if (
+            isinstance(density, bool)
+            or not isinstance(density, (int, float))
+            or not (0 <= density <= 1)
+        ):
             raise ManifestError(f"Field '{prefix}.boundary_density' must be in [0, 1]")
         return cls(
             key_column=_require_non_empty_str(d.get("key_column"), f"{prefix}.key_column"),
@@ -704,7 +708,10 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
         datasets_out: list[dict[str, Any]] = []
         for entry in index.datasets:
             manifest, digest, manifest_path = resolve_manifest(
-                catalog_root, snap_id, entry.dataset_id, expected_manifest_digest=entry.manifest_digest
+                catalog_root,
+                snap_id,
+                entry.dataset_id,
+                expected_manifest_digest=entry.manifest_digest,
             )
             datasets_out.append(
                 {
