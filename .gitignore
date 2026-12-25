@@ -29,6 +29,7 @@ cache/
 # Secrets & credentials
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *credentials*
