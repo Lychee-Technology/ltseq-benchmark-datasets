@@ -1,154 +1,270 @@
-# ltseq-benchmark-datasets
+# LTSeq Benchmark Datasets
 
-Independently versioned public benchmark dataset catalog, immutable manifests, deterministic preparation tools, and verification suite for [LTSeq](https://github.com/Lychee-Technology/ltseq).
+[![CI](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/actions/workflows/ci.yml/badge.svg)](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/actions/workflows/ci.yml)
+[![Code license: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 
-> **Internal benchmarking only.** This repository owns dataset manifests, reproducible download/preparation scripts, provenance/attribution, and verification tests. Benchmark execution, expected operator results, and threshold policies remain in `Lychee-Technology/ltseq`. No data files or credentials are committed to Git, and no public performance claims or new launch gates are made.
+Prepare and verify the same Parquet inputs across [LTSeq](https://github.com/Lychee-Technology/ltseq) versions. A change in row selection, sort order or file layout can change scan times. Independently versioned snapshots pin all three so you can hold the input constant while testing an LTSeq change.
 
-## Purpose
+**Internal LTSeq benchmarking only.** This catalog supplies public data, preparation tools, attribution and integrity checks. LTSeq owns benchmark execution, operator correctness expectations, performance thresholds, regression decisions and release policy. This project makes no cross-product comparisons or public performance claims.
 
-This repository exists to measure **performance changes across LTSeq versions** (cross-version regression tracking and optimization verification using identical, pinned inputs). It is **not** intended to compare LTSeq against other database or DataFrame products.
+[Quick start](#quick-start) · [Catalog](#dataset-catalog) · [Ordering](#variants-and-ordering) · [CLI](#cli-reference) · [Python](#python-api) · [Documentation](#documentation) · [Contributing](#contributing)
 
-## Tiered Distribution Model
+## Quick start
 
-| Tier | Distribution | Purpose | Release Limit Policy |
-|---|---|---|---|
-| **D** | `release_asset` (GitHub Releases + rebuildable) | Daily regression & smoke checks (`small` 100k slices + compact full datasets) | Every asset strictly `< 2 GiB` |
-| **B** | `release_asset` (GitHub Releases + rebuildable) | Algorithm/SIMD & parallel scan proof (~49M rows — signal far above runtime noise) | Every asset strictly `< 2 GiB` (Tier A preloads Tier B into memory) |
-| **C** | `rebuild_only` (local script rebuild + JSON config cache reuse) | Peak RSS, memory scaling & spill stress (~121M rows, ~2.7–2.9 GiB/variant) | Not uploaded to GitHub Releases |
+### 1. Install and explore
 
-By default, `ltseq-datasets materialize` checks local cache / JSON config overrides first, then downloads verified `release_asset` Parquet files from GitHub Releases (checking exact `size_bytes` and `file_sha256`), and falls back to DuckDB rebuild only for `rebuild_only` profiles or when `--rebuild-from-source` is passed.
-
-## Snapshot `v0.1.0` Datasets
-
-Canonical `snapshot_digest`: `a872c420bc5110241cda8488379ca35a42ba76a5047f3cc91d063c1edf4f2d63` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
-
-| Dataset ID | Source Format | Full Rows | Large Tier / Dist | Large `original` / `ordered` | Ordering (`ordered` variant) | Manifest Digest |
-|---|---|---:|---|---|---|---|
-| `nyc_tlc_yellow_2023` | `parquet` | 3,066,766 | **D** / `release_asset` | 51.1 MB / 41.2 MB | `PULocationID ASC, tpep_pickup_datetime ASC, ...` | `b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786` |
-| `gh_archive_2024_01` | `gh_archive_ndjson_gz` (10-col, Option 1A pseudonymized) | 1,093,939 | **D** / `release_asset` | 21.6 MB / 16.7 MB | `actor_id ASC, created_at ASC, id ASC` | `584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385` |
-| `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8, **CC0 1.0**) | 7,753,171 | **D** / `release_asset` | 68.4 MB / 72.7 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0` |
-| `nyc_tlc_yellow_2025` | `parquet` (12 monthly files, uniform 20-col era #4) | 48,722,602 | **B** / `release_asset` | 794.4 MB / 686.8 MB | `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC` | `3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade` |
-| `wikimedia_pageviews_2024_01_6h` | `wikimedia_pageviews_gz` (6 hourly files, **CC0 1.0**) | 48,928,827 | **B** / `release_asset` | 425.8 MB / 352.3 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5` |
-| `nyc_tlc_fhvhv_2025_h1` | `parquet` (6 monthly files, uniform 25-col era #4) | 120,995,191 | **B** `medium` (35M `release_asset`: 1.04 GB / 872.5 MB) · **C** `large` (`rebuild_only`) | 3.10 GB / 2.91 GB | `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC` | `96609bb8d859f65e467918b8e19c8ad915d8194491d06222d32de64833bfc2f0` |
-
-Every dataset also provides a `small` (`100,000`-row `uniform_stride`, Tier **D** `release_asset`) profile in both `original` and `ordered` variants with verified identical row membership. **ClickBench `hits` is excluded** due to its `CC BY-NC-SA 4.0` NonCommercial clause (see [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md)).
-
-## GH Archive Privacy Mitigation (Option 1A)
-
-During preparation of `gh_archive_2024_01`, `payload` bodies are dropped and all user/repo/org/event identifiers are deterministically pseudonymized (`method: "gh_archive_pseudonymize_v1"`):
-- **Pseudonymized**: `id` (sequential surrogate `1..N`), `actor_id`/`repo_id`/`org_id` (salted `DENSE_RANK` surrogate integers, preserving exact `NULL`s on `org_id`), `actor_login` (`actor_<hex12>`), `org_login` (`org_<hex12>`, preserving `NULL`s), and `repo_name` (`owner_<hex12>/repo_<hex12>`, preserving shared-owner prefix structure).
-- **Preserved verbatim**: `event_type`, `public`, and real `created_at` (no timestamp shift, since the source window is public).
-
-## Download & Canonical Conversion Pipeline
-
-`ltseq-datasets prepare` / `materialize` uses **DuckDB (`2.0.1`)** as its sole runtime dependency (with default `4GB` `memory_limit`, automatic `MemAvailable`/cgroup cap on smaller hosts, out-of-core disk spilling, and optional `--mem-limit` override) to parse, sample, sort, pseudonymize, verify, hash, and write unified **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes (`16,384` for `small`, `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`). A per-file `uniform_stride` pushdown keeps `small` and `medium` materialization fast even on 121M-row Tier C datasets, while all variants flow through `_union_tagged_sql` + `ORDER BY` tie-breakers for exact row-group boundaries and thread-count-independent output bytes.
-
-## Quickstart & JSON Config Tier C Cache Reuse
-
-Requires Python `>=3.13` and [`uv`](https://docs.astral.sh/uv/).
+Use Git, Python **3.13+** and [uv](https://docs.astral.sh/uv/). Cloning and installing uncached dependencies require network access. The lockfile supplies DuckDB; no database server or development dependencies are required.
 
 ```bash
-uv sync --group dev
-
-# Optional: configure local cache & Tier C skip-build behavior (gitignored)
-cp ltseq-datasets.config.example.json ltseq-datasets.config.json
-
-# Inspect the catalog offline
-uv run ltseq-datasets list
-uv run ltseq-datasets check-catalog
-
-# Materialize a Tier D/B dataset (prefers verified GitHub Release asset)
-uv run ltseq-datasets materialize nyc_tlc_yellow_2025 \
-  --snapshot v0.1.0 \
-  --profile large \
-  --expected-manifest-digest 3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade \
-  --json
-
-# Force deterministic rebuild from upstream raw source (bypass Release asset)
-uv run ltseq-datasets materialize gh_archive_2024_01 \
-  --snapshot v0.1.0 \
-  --profile small \
-  --rebuild-from-source \
-  --json
-
-# Reuse prebuilt local Tier C files via ltseq-datasets.config.json (env vars are ignored)
-# {
-#   "skip_build_tiers": ["C"],
-#   "verify_mode": "sha256",
-#   "local_files": {
-#     "nyc_tlc_fhvhv_2025_h1": {
-#       "large": {
-#         "original": "/mnt/ssd/fhvhv_original.parquet",
-#         "ordered": "/mnt/ssd/fhvhv_ordered.parquet"
-#       }
-#     }
-#   }
-# }
-uv run ltseq-datasets materialize nyc_tlc_fhvhv_2025_h1 \
-  --snapshot v0.1.0 \
-  --profile large \
-  --config ltseq-datasets.config.json \
-  --json
-
-# Run offline tests, lint, and format check
-uv run --group dev pytest
-uv run --group dev ruff check
-uv run --group dev ruff format --check
+git clone https://github.com/Lychee-Technology/ltseq-benchmark-datasets.git
+cd ltseq-benchmark-datasets
+uv sync --frozen --no-dev
+uv run --frozen --no-dev ltseq-datasets list
+uv run --frozen --no-dev ltseq-datasets check-catalog
 ```
 
-## CLI Commands
+The last two commands work offline after setup. They list snapshots and validate the index, manifest digests and catalog rules without downloading or checking any Parquet files.
 
-| Command | Purpose |
+### 2. Prepare 100,000 taxi trips
+
+January 2023 yellow taxi trips have the smallest source download in this snapshot: **47.7 MB** over HTTPS on a cold cache. Allow another **3.7 MB** for both prepared files plus temporary workspace.
+
+```bash
+uv run --frozen --no-dev ltseq-datasets materialize nyc_tlc_yellow_2023 \
+  --snapshot v0.1.0 --profile small --rebuild-from-source --json
+```
+
+The command checks the source size and SHA-256, builds `original` and `ordered`, then fully verifies both. Read `variants.original.path` and `variants.ordered.path` in the JSON report for the files under `~/.cache/ltseq-benchmark-datasets/prepared/` by default.
+
+### 3. Verify the cached files
+
+```bash
+uv run --frozen --no-dev ltseq-datasets verify nyc_tlc_yellow_2023 \
+  --snapshot v0.1.0 --profile small --json
+```
+
+Look for these lines in the report (excerpt):
+
+```text
+  "reason_code": null,
+  "status": "ok",
+  "suppress_comparison": false,
+```
+
+For subsequent runs, omit `--rebuild-from-source` from `materialize` to reuse verified files. Add `--skip-build` to require local prepared files.
+
+## Dataset catalog
+
+The [v0.1.0 index](manifests/snapshots/v0.1.0/snapshot.json) pins six dataset manifests. Each ID below links to its sources, schema, sort keys and checksums. **Rows and sizes are for `large`**. Sizes are approximate decimal MB (1 MB = 1,000,000 bytes), shown as **original / ordered** for prepared Parquet.
+
+| Dataset ID | Source window | Rows | Tier | Parquet (MB) |
+|---|---|---:|:---:|---:|
+| [`nyc_tlc_yellow_2023`](manifests/snapshots/v0.1.0/nyc_tlc_yellow_2023.json) | Yellow taxis, Jan 2023 | 3,066,766 | D | 51.1 / 41.2 |
+| [`gh_archive_2024_01`](manifests/snapshots/v0.1.0/gh_archive_2024_01.json) | GitHub events, 4 hours | 1,093,939 | D | 21.6 / 16.7 |
+| [`wikimedia_pageviews_2024_01`](manifests/snapshots/v0.1.0/wikimedia_pageviews_2024_01.json) | Pageviews, 1 hour | 7,753,171 | D | 68.4 / 72.7 |
+| [`nyc_tlc_yellow_2025`](manifests/snapshots/v0.1.0/nyc_tlc_yellow_2025.json) | Yellow taxis, full year 2025 | 48,722,602 | B | 794.4 / 686.8 |
+| [`wikimedia_pageviews_2024_01_6h`](manifests/snapshots/v0.1.0/wikimedia_pageviews_2024_01_6h.json) | Pageviews, 6 hours | 48,928,827 | B | 425.8 / 352.3 |
+| [`nyc_tlc_fhvhv_2025_h1`](manifests/snapshots/v0.1.0/nyc_tlc_fhvhv_2025_h1.json) | High-volume for-hire trips, Jan–Jun 2025 | 120,995,191 | C | 3,099.9 / 2,914.0 |
+
+All event and pageview windows start at 12:00 UTC on January 15, 2024. Every dataset also has a Tier D `small` profile. Only high-volume for-hire vehicles (FHVHV) have a `medium` profile.
+
+### Choosing a dataset
+
+| Goal | Start with | What to examine |
+|---|---|---|
+| Daily smoke and regression checks (D) | Yellow 2023 `small` or a compact D `large` | 100,000 sampled rows or a full window of 1–8 million rows |
+| Order-sensitive algorithms | Yellow 2023 or GH Archive `large` | Pickup-location runs or event sequences per actor |
+| Parallel scans and grouping (B) | Yellow 2025 or six-hour pageviews `large` | About 49 million rows; compare 20 trip columns with five columns including multilingual text |
+| Wide scans (B) | FHVHV `medium` | 35 million rows, 25 columns, 1,036.5 / 872.5 MB prepared |
+| Memory pressure and spill (C) | FHVHV `large` | About 121 million rows; budget 2.95 GB raw and 6.01 GB prepared, plus staging and spill space |
+
+**Tiers D and B** use `release_asset` (each file strictly below 2 GiB) and can be rebuilt. **Tier C** is `rebuild_only`: build locally or [reuse existing files](#configuration-and-local-cache).
+
+A source rebuild fetches all pinned source files even for `small`. Check `inspect` before starting; compressed file size alone does not predict peak memory.
+
+## Variants and ordering
+
+A **snapshot** versions the catalog independently of LTSeq. A **dataset ID** identifies a particular source window. Its **profile** selects rows: `large` includes all rows, while `small` and `medium` select evenly spaced positions across the source using a deterministic stride.
+
+Within a snapshot, dataset and profile, both **variants** share the same schema and rows, including duplicate counts. Each is a separate Parquet file with its own checksum.
+
+| Variant | Physical row order | Yellow 2023 `small`: consecutive runs of `PULocationID` |
+|---|---|---:|
+| `original` | Selected, transformed rows in source file and row order | 96,661 |
+| `ordered` | Selected rows sorted by the manifest keys | 220 |
+
+A run is a consecutive group of equal values. In this example, sorting brings all trips from each pickup area together. Compare the pair to study group boundaries, sequential access or the need for a sort. For a cross-version timing comparison, keep the variant fixed: compression and file size can change with order.
+
+`ordered` puts nulls last on every key and breaks ties by source file index, then source row index.
+
+- **NYC trips:** pickup location, pickup time and drop-off time ascending, with additional keys for Yellow 2023.
+- **GH Archive:** `actor_id`, `created_at`, `id` ascending.
+- **Pageviews:** `count_views` descending, then `domain_code`, `page_title`, `hour_ts` ascending.
+
+See [Methodology](docs/METHODOLOGY.md) for complete keys, sampling and row-group sizes.
+
+## How it works
+
+```mermaid
+flowchart TD
+    S[Public sources] -->|Check size and SHA-256| B[Local DuckDB preparation]
+    B --> P[Staged Parquet]
+    R[GitHub Releases] -->|When published| P
+    M[Versioned manifest] --> B
+    M --> V[Verify variants]
+    P --> V
+    L[Local files or cache] --> V
+    V -->|New files| C[Prepared cache]
+    C --> T[LTSeq benchmarks]
+    V -->|Reuse verified paths| T
+```
+
+Maintainers select public sources, record provenance and pin source bytes, transformations and expected outputs in manifests. DuckDB converts Parquet, compressed event JSON and compressed pageview text to Parquet v2 with Zstandard compression. The [release workflow](.github/workflows/release.yml) builds and verifies eligible files before publication.
+
+`materialize` and `prepare` resolve **both variants**, with these rules:
+
+1. For each variant, verify its `local_files` override if configured; otherwise check the prepared cache. A missing override or failed verification stops the run.
+2. For missing cache entries, `--skip-build` stops immediately. Otherwise, `release_asset` defaults to the manifest URL. A failed download or integrity check never triggers a source rebuild.
+3. For `rebuild_only` or `prefer_release: false`, build missing files from verified raw inputs. `--offline` blocks downloads but permits a rebuild from cached sources when the rebuild path is selected.
+4. `--rebuild-from-source` bypasses prepared files, release URLs and configured skip rules for the whole profile. It reuses verified raw inputs and replaces prepared cache files after verification. It conflicts with explicit `--skip-build`.
+
+## Reproducibility and verification
+
+For each LTSeq version under test:
+
+1. **Pin the catalog checkout.** Record `git rev-parse HEAD` and verify that commit separately. Save `list --json` for the snapshot ID, canonical index SHA-256 (`snapshot_digest`) and each canonical `manifest_digest`. Pass the recorded digest with `--expected-manifest-digest` to reject drift.
+2. **Identify the file.** Save the dataset ID, profile, variant, byte count and `file_sha256`. Keep the JSON report with `tool_versions` and verification mode. Rebuilds require the manifest's DuckDB version (`2.0.1` for `v0.1.0`).
+3. **Check before timing.** Use `verify` on the same files. Exclude download, preparation and verification times from LTSeq measurements. Identical inputs alone cannot guarantee identical timings.
+
+Both `--verify-mode` options check file size, SHA-256, schema, row count and row-group count.
+
+- **`full`** (default) also recomputes `row_multiset_digest` (membership including duplicates), `row_order_digest` (sequence) and boundary statistics, and checks sorted keys.
+- **`sha256`** uses the manifest's row digests and statistics after checking bytes and metadata for local or downloaded files. Fresh source builds always get full verification.
+
+## CLI reference
+
+Run `uv run --frozen --no-dev ltseq-datasets --help` from the checkout. Append `--help` to a subcommand for its flags. Below, `ID` is a dataset ID and `NAME` is a profile. Dataset commands default to `--snapshot v0.1.0`.
+
+| Subcommand | Task |
 |---|---|
-| `ltseq-datasets list [--snapshot ID] [--json]` | List snapshot directories and pinned dataset digests |
-| `ltseq-datasets inspect <dataset_id> [--snapshot ID] [--expected-manifest-digest HEX]` | Print schema, tiers, distribution, Release URLs, anonymization, and boundary stats |
-| `ltseq-datasets digest <manifest_path>` | Compute the canonical SHA-256 digest of a manifest JSON file |
-| `ltseq-datasets fetch <dataset_id> [--offline] [--cache-dir DIR] [--config FILE]` | Fetch and verify raw upstream source files |
-| `ltseq-datasets prepare / materialize <dataset_id> --profile <name> [--offline] [--skip-build] [--rebuild-from-source] [--verify-mode full\|sha256] [--mem-limit SIZE] [--config FILE]` | Resolve from local cache/override, verified GitHub Release asset, or DuckDB rebuild |
-| `ltseq-datasets verify <dataset_id> --profile <name> [--verify-mode full\|sha256] [--mem-limit SIZE] [--config FILE]` | Re-verify cached/overridden prepared files against manifest digests |
-| `ltseq-datasets check-catalog [--json]` | Validate every snapshot index, manifest invariant, `< 2 GiB` Release limit, and unique asset filenames |
-| `ltseq-datasets export-release-metadata --snapshot ID --out DIR [--include-assets] [--cache-dir DIR] [--json]` | Export metadata (and with `--include-assets`, verified `release_asset` Parquet files while skipping `rebuild_only` profiles) |
+| `list --json` | List snapshots and full digests |
+| `check-catalog` | Validate all local indexes and manifests |
+| `inspect ID` | Check source sizes, profiles, tiers, URLs and variant statistics |
+| `digest FILE` | Compute the canonical SHA-256 of a JSON manifest |
+| `fetch ID` | Download and verify all raw sources; use `--offline` to check cached sources only |
+| `materialize ID --profile NAME` | Resolve and verify the pair; `prepare` uses the same handler |
+| `verify ID --profile NAME` | Check existing files without fetching or building |
+| `export-release-metadata --out DIR` | Export metadata; `--include-assets` also verifies and copies eligible cached files |
 
-Failure exit codes: `0` success, `2` missing/invalid/corrupted/mismatched data (emits `suppress_comparison: true` and machine-readable `reason_code` when `--json` is passed), `1` unexpected internal/CLI error.
+## Python API
 
-## Python API (for `Lychee-Technology/ltseq#599`)
+After the quick start, run this from the repository root with `uv run --frozen --no-dev python`. It requires the local pair and prints the ordered Parquet path.
 
 ```python
 from pathlib import Path
-from ltseq_datasets import DatasetCatalogError, load_config, materialize
+from ltseq_datasets import load_config, materialize
 
-# Optional: load a JSON config file explicitly (env vars are ignored).
-# materialize() never auto-discovers config files on disk.
-cfg = load_config(config_file=Path("/path/to/ltseq-datasets.config.json"))
-
-try:
-    report = materialize(
-        catalog_root=Path("/path/to/ltseq-benchmark-datasets"),
-        snapshot_id="v0.1.0",
-        dataset_id="gh_archive_2024_01",
-        profile_name="small",
-        config=cfg,
-        offline=True,
-        verify_mode="full",
-        expected_manifest_digest="584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385",
-    )
-except DatasetCatalogError as exc:
-    # Always includes exc.reason_code and exc.suppress_comparison == True
-    print(exc.to_dict())
+root = Path.cwd()
+report = materialize(
+    catalog_root=root,
+    snapshot_id="v0.1.0",
+    dataset_id="nyc_tlc_yellow_2023",
+    profile_name="small",
+    expected_manifest_digest="b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786",
+    config=load_config(catalog_root=root),
+    skip_build=True,
+)
+print(report["variants"]["ordered"]["path"])
 ```
+
+`materialize()` returns a dictionary. It does no config discovery itself; the explicit `load_config` call above matches CLI discovery. Keyword overrides take precedence. Catch `ltseq_datasets.DatasetCatalogError` for catalog failures and use `exc.to_dict()` to report the reason and suppress comparison.
+
+## Configuration and local cache
+
+The default cache is `~/.cache/ltseq-benchmark-datasets/`. It holds raw sources by hash, prepared files by snapshot, dataset, digest prefix, profile and variant, and JSON receipts under `receipts/`. Use `--cache-dir` to move new work to another disk.
+
+For commands that load settings, `--config FILE` selects one JSON file. Otherwise the CLI checks `ltseq-datasets.config.json` in the catalog root, then `~/.config/ltseq-benchmark-datasets/config.json`, taking the first match. CLI flags override JSON, then built-in defaults apply. Dataset settings ignore environment variables and `.env`. JSON paths resolve relative to the config file; CLI paths resolve from the working directory.
+
+Minimal example to prevent accidental Tier C builds:
+
+```json
+{"skip_build_tiers": ["C"]}
+```
+
+Use `skip_build` for all profiles or `skip_build_datasets` for selected IDs. Other settings include `cache_dir`, `offline`, `prefer_release`, `verify_mode`, `local_files` and `mem_limit`. The CLI defaults to a DuckDB memory limit of `4GB`; adjust with `--mem-limit` and leave disk space for `.duckdb_spill`. The [example configuration](ltseq-datasets.config.example.json) selects `sha256` and skips Tier C builds.
+
+<details>
+<summary>Reuse a Tier C pair outside the cache</summary>
+
+Save this as `ltseq-datasets.config.json` in the checkout, replacing both example paths with your verified files:
+
+```json
+{
+  "skip_build_tiers": ["C"],
+  "verify_mode": "sha256",
+  "local_files": {
+    "nyc_tlc_fhvhv_2025_h1": {
+      "large": {
+        "original": "/mnt/ssd/fhvhv_original.parquet",
+        "ordered": "/mnt/ssd/fhvhv_ordered.parquet"
+      }
+    }
+  }
+}
+```
+
+```bash
+uv run --frozen --no-dev ltseq-datasets materialize nyc_tlc_fhvhv_2025_h1 \
+  --snapshot v0.1.0 --profile large --config ltseq-datasets.config.json --skip-build --json
+```
+
+</details>
+
+### Troubleshooting
+
+Add `--json` for structured catalog errors (`reason_code`, `suppress_comparison: true`, exit 2). Unexpected internal errors exit 1. Argument parsing errors exit 2 and print usage.
+
+| Symptom | What to check |
+|---|---|
+| `SOURCE_UNAVAILABLE` | Check the URL from `inspect` and network access. For an unpublished asset, check raw sizes before explicitly rebuilding. |
+| `CACHE_MISSING_OFFLINE` | Check override paths, cache location and skip rules. Both variants are required for local replay. |
+| `INVALID_MANIFEST` | Compare the ID and profile with `list` and `inspect`. Check the config filename, JSON keys and paths. |
+| Digest or schema mismatch | Stop comparisons. Check the pinned checkout and file paths. Retry in a clean cache after correcting overrides; report changed upstream bytes. |
 
 ## Documentation
 
-- [ATTRIBUTION.md](ATTRIBUTION.md) — data sources, terms of use, Option 1A GH Archive pseudonymization, and takedown notice
-- [CHANGELOG.md](CHANGELOG.md) — snapshot release notes and automated GitHub Actions / manual Release publishing procedure
-- [docs/RELEASE_SOP.md](docs/RELEASE_SOP.md) — end-to-end tagging and release publishing SOP (paired with [`scripts/tag_release.py`](scripts/tag_release.py))
-- [`.github/workflows/release.yml`](.github/workflows/release.yml) — tag-triggered / `workflow_dispatch` matrix workflow to build, verify, and upload Tier D/B Release assets (`dry_run` supported; keeps daily PR CI offline-only)
-- [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md) — source selection rationale and ClickBench removal
-- [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) — empirical survey of all 327 NYC TLC files (`2020-01`..`2026-10`) and schema breaks
-- [docs/MANIFEST_CONTRACT.md](docs/MANIFEST_CONTRACT.md) — manifest v1 schema, JSON config contract, canonical digests, `#599` interface, and error codes
-- [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — deterministic selection, ordering, null handling, physical layout, sampling impact on `#602`, and separate preparation timing
-- [manifests/README.md](manifests/README.md) — snapshot immutability policy
+| Reader | Task | Reference |
+|---|---|---|
+| Consumer | Understand sampling, order and timing | [Methodology](docs/METHODOLOGY.md) |
+| Consumer | Integrate the API, cache and error handling | [Manifest contract](docs/MANIFEST_CONTRACT.md) |
+| Contributor | Evaluate provenance, usage terms and schema changes | [Attribution](ATTRIBUTION.md) · [Source evaluation](docs/SOURCE_EVALUATION.md) · [NYC TLC survey](docs/NYC_TLC_2020_2026_SURVEY.md) |
+| Contributor | Define a new snapshot | [Immutability policy](manifests/README.md) · [JSON Schema](manifests/schema/manifest.v1.schema.json) |
+| Maintainer | Check release history or publish a snapshot | [Changelog](CHANGELOG.md) · [Release procedure](docs/RELEASE_SOP.md) · [Tag helper](scripts/tag_release.py) |
 
-## License
+## Contributing
 
-Catalog code, scripts, manifests, and documentation in this repository are MIT-licensed ([LICENSE](LICENSE)). Upstream public datasets remain governed by their respective publishers' terms; see [ATTRIBUTION.md](ATTRIBUTION.md).
+Propose real public datasets from primary publishers or established platforms with traceable provenance. Describe the workload, stable download URLs, access requirements, data quality, privacy risks, terms, attribution and redistribution constraints. Include source and prepared sizes, memory and disk needs, deterministic selection and ordering rules, and integrity metadata.
+
+Improvements to source metadata, converters, verification tests and documentation are welcome. Add offline fixtures for preparation changes. **Keep tagged snapshots immutable.** Add a new snapshot for new sources or changes to bytes, schema, privacy transformations, selection, order or layout. Keep raw and prepared datasets, generated artifacts, caches, local config and credentials out of Git.
+
+Run the [CI checks](.github/workflows/ci.yml) from the repository root:
+
+```bash
+uv sync --frozen --group dev
+uv run --frozen --group dev pytest
+uv run --frozen --group dev ruff check
+uv run --frozen --group dev ruff format --check
+uv run --frozen --group dev ltseq-datasets check-catalog
+```
+
+## License and attribution
+
+The [MIT license](LICENSE) covers repository code, scripts, manifests and documentation. Upstream terms govern the data. Public access alone grants no blanket permission to redistribute or reuse datasets. Review [Data attribution and terms](ATTRIBUTION.md) before use or redistribution.
+
+- **NYC Taxi and Limousine Commission:** NYC Open Data and NYC.gov terms apply to trip records.
+- **Wikimedia Foundation Analytics:** hourly pageviews are dedicated under CC0 1.0.
+- **GH Archive:** the public GitHub event stream has no uniform open data license. Only the derived structural metadata is designated for distribution here. Preparation drops payloads and pseudonymizes event, user, repository and organization identifiers. Real timestamps, event types and visibility remain. Records can still be linked to public source events.
+
+## Support
+
+Use [GitHub Issues](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues) for upstream outages, verification failures, dataset proposals or derived asset removal requests. For reproducible failures, include the snapshot, dataset ID, profile, command and reason code. Redact credentials and private paths.
