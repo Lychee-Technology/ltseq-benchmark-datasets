@@ -105,7 +105,7 @@ uv run --group dev ruff format --check
 | `ltseq-datasets digest <manifest_path>` | Compute the canonical SHA-256 digest of a manifest JSON file |
 | `ltseq-datasets fetch <dataset_id> [--offline] [--cache-dir DIR] [--config FILE]` | Fetch and verify raw upstream source files |
 | `ltseq-datasets prepare / materialize <dataset_id> --profile <name> [--offline] [--skip-build] [--rebuild-from-source] [--verify-mode full\|sha256] [--mem-limit SIZE] [--config FILE]` | Resolve from local cache/override, verified GitHub Release asset, or DuckDB rebuild |
-| `ltseq-datasets verify <dataset_id> --profile <name> [--verify-mode full\|sha256] [--config FILE]` | Re-verify cached/overridden prepared files against manifest digests |
+| `ltseq-datasets verify <dataset_id> --profile <name> [--verify-mode full\|sha256] [--mem-limit SIZE] [--config FILE]` | Re-verify cached/overridden prepared files against manifest digests |
 | `ltseq-datasets check-catalog [--json]` | Validate every snapshot index, manifest invariant, `< 2 GiB` Release limit, and unique asset filenames |
 | `ltseq-datasets export-release-metadata --snapshot ID --out DIR [--include-assets] [--cache-dir DIR] [--json]` | Export metadata (and with `--include-assets`, verified `release_asset` Parquet files while skipping `rebuild_only` profiles) |
 

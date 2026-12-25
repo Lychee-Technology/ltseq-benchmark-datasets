@@ -402,6 +402,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Verification mode (default: full or JSON config verify_mode)",
     )
+    p_ver.add_argument(
+        "--mem-limit",
+        default=None,
+        metavar="SIZE",
+        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+    )
     p_ver.set_defaults(func=_cmd_verify)
 
     p_chk = sub.add_parser(

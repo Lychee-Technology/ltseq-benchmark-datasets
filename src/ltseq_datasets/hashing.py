@@ -115,20 +115,19 @@ def _hash_schema(hasher: hashlib._Hash, schema: tuple[Any, ...]) -> None:
     hasher.update(raw)
 
 
-def compute_row_order_digest(
+def _stream_row_digest(
     path: Path,
     *,
+    sort_hashes: bool,
     batch_size: int = 65_536,
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
 ) -> str:
-    """Compute a deterministic, order-sensitive SHA-256 digest of schema and rows via DuckDB.
-
-    Hashes in canonical ``batch_size`` row blocks independent of Parquet
-    row-group boundaries or compression settings. Normalizes ``-0.0`` to ``+0.0``
-    and all ``NaN`` bit patterns to a single canonical ``NaN``.
-    """
+    """Stream per-row SHA-256 hashes from DuckDB and hash exact ``batch_size`` blocks in Python."""
     from ltseq_datasets.readers import read_parquet_metadata, sql_quote_str
+
+    if batch_size < 1:
+        raise ValueError("batch_size must be >= 1")
 
     num_rows, _, _, schema = read_parquet_metadata(path)
     hasher = hashlib.sha256()
@@ -139,26 +138,53 @@ def compute_row_order_digest(
 
     row_expr = " || '|' || ".join(_canonical_col_expr(c.name, c.arrow_type) for c in schema)
     qpath = sql_quote_str(str(path))
+    order_clause = " ORDER BY __h ASC" if sort_hashes else ""
+    sql = f"SELECT sha256({row_expr}) AS __h FROM read_parquet({qpath}){order_clause}"
     con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
-        blocks = con.sql(
-            f"WITH _r AS ("
-            f"SELECT (row_number() OVER () - 1) AS __rid, sha256({row_expr}) AS __h "
-            f"FROM read_parquet({qpath})"
-            f") "
-            f"SELECT (__rid // {batch_size}) AS __blk, "
-            f"sha256(string_agg(__h, '' ORDER BY __rid)) AS __bh "
-            f"FROM _r "
-            f"GROUP BY 1 "
-            f"ORDER BY 1"
-        ).fetchall()
+        cur = con.execute(sql)
+        buf: list[str] = []
+        while True:
+            rows = cur.fetchmany(batch_size - len(buf))
+            if not rows:
+                break
+            buf.extend(row[0] for row in rows)
+            if len(buf) == batch_size:
+                block_hash = hashlib.sha256("".join(buf).encode("ascii")).hexdigest()
+                hasher.update(block_hash.encode("ascii"))
+                buf.clear()
+        if buf:
+            block_hash = hashlib.sha256("".join(buf).encode("ascii")).hexdigest()
+            hasher.update(block_hash.encode("ascii"))
     finally:
         con.close()
 
-    for _, block_hash in blocks:
-        hasher.update(block_hash.encode("ascii"))
     hasher.update(struct.pack("<Q", num_rows))
     return hasher.hexdigest()
+
+
+def compute_row_order_digest(
+    path: Path,
+    *,
+    batch_size: int = 65_536,
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
+) -> str:
+    """Compute a deterministic, order-sensitive SHA-256 digest of schema and rows via DuckDB.
+
+    Streams canonical per-row SHA-256 hashes from DuckDB and hashes them in
+    Python in exact ``batch_size`` row blocks independent of Parquet row-group
+    boundaries or compression settings, avoiding in-memory ``string_agg`` growth.
+    Normalizes ``-0.0`` to ``+0.0`` and all ``NaN`` bit patterns to a single
+    canonical ``NaN``.
+    """
+    return _stream_row_digest(
+        path,
+        sort_hashes=False,
+        batch_size=batch_size,
+        spill_dir=spill_dir,
+        mem_limit=mem_limit,
+    )
 
 
 def compute_row_multiset_digest(
@@ -171,40 +197,14 @@ def compute_row_multiset_digest(
     """Compute an exact, order-independent, multiplicity-preserving row digest via DuckDB.
 
     Computes a canonical per-row SHA-256 hash (normalizing ``-0.0`` and ``NaN``),
-    sorts all row hashes ascending (out-of-core spill-safe), chunks into
-    ``batch_size`` blocks, and hashes the ordered block digests with schema.
+    sorts all row hashes ascending in DuckDB (out-of-core spill-safe), streams
+    the sorted hashes, chunks into exact ``batch_size`` blocks in Python, and
+    hashes the ordered block digests with schema.
     """
-    from ltseq_datasets.readers import read_parquet_metadata, sql_quote_str
-
-    num_rows, _, _, schema = read_parquet_metadata(path)
-    hasher = hashlib.sha256()
-    _hash_schema(hasher, schema)
-    if num_rows == 0:
-        hasher.update(struct.pack("<Q", 0))
-        return hasher.hexdigest()
-
-    row_expr = " || '|' || ".join(_canonical_col_expr(c.name, c.arrow_type) for c in schema)
-    qpath = sql_quote_str(str(path))
-    con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
-    try:
-        blocks = con.sql(
-            f"WITH _r AS ("
-            f"SELECT sha256({row_expr}) AS __h "
-            f"FROM read_parquet({qpath})"
-            f"), _s AS ("
-            f"SELECT (row_number() OVER (ORDER BY __h ASC) - 1) AS __rid, __h "
-            f"FROM _r"
-            f") "
-            f"SELECT (__rid // {batch_size}) AS __blk, "
-            f"sha256(string_agg(__h, '' ORDER BY __rid)) AS __bh "
-            f"FROM _s "
-            f"GROUP BY 1 "
-            f"ORDER BY 1"
-        ).fetchall()
-    finally:
-        con.close()
-
-    for _, block_hash in blocks:
-        hasher.update(block_hash.encode("ascii"))
-    hasher.update(struct.pack("<Q", num_rows))
-    return hasher.hexdigest()
+    return _stream_row_digest(
+        path,
+        sort_hashes=True,
+        batch_size=batch_size,
+        spill_dir=spill_dir,
+        mem_limit=mem_limit,
+    )

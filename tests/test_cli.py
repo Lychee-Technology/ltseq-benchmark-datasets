@@ -121,6 +121,8 @@ def test_cli_materialize_verify_and_structured_errors(
             str(catalog_root),
             "--expected-manifest-digest",
             digest,
+            "--mem-limit",
+            "200MB",
             "--json",
         ]
     )

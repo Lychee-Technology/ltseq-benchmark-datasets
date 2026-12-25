@@ -257,3 +257,157 @@ def test_full_source_exact_row_groups_variable_length_gzip_and_multifile_parquet
     _assert_exact_row_groups_and_thread_determinism(
         [(s1, pq1), (s2, pq2)], layout, rg_size, tmp_path, "pq"
     )
+
+
+def _reference_row_digests(path: Path, batch_size: int) -> tuple[str, str]:
+    import hashlib
+    import struct
+
+    from ltseq_datasets.hashing import canonical_json_bytes
+
+    _, _, _, schema = read_parquet_metadata(path)
+    schema_raw = canonical_json_bytes(
+        [{"name": c.name, "arrow_type": c.arrow_type, "nullable": c.nullable} for c in schema]
+    )
+
+    con = duckdb.connect()
+    try:
+        rows = con.execute(f"SELECT * FROM read_parquet('{path}')").fetchall()
+    finally:
+        con.close()
+
+    def _fmt(val: object, arrow_type: str) -> str:
+        import math
+
+        if val is None:
+            return "N"
+        t = arrow_type.lower()
+        if t in ("double", "float", "float32", "float64"):
+            f = float(val)  # type: ignore[arg-type]
+            if math.isnan(f):
+                return "V:NaN"
+            if f == 0.0:
+                return "V:0.0"
+            return f"V:{f!r}" if f.is_integer() is False else f"V:{val}"
+        if t in ("string", "large_string", "utf8"):
+            s = str(val)
+            return f"V:{len(s)}:{s}"
+        return f"V:{val}"
+
+    row_hashes = [
+        hashlib.sha256(
+            "|".join(_fmt(v, c.arrow_type) for v, c in zip(row, schema, strict=True)).encode(
+                "utf-8"
+            )
+        ).hexdigest()
+        for row in rows
+    ]
+
+    def _digest_for(hashes: list[str]) -> str:
+        h = hashlib.sha256()
+        h.update(struct.pack("<Q", len(schema_raw)))
+        h.update(schema_raw)
+        for start in range(0, len(hashes), batch_size):
+            blk = "".join(hashes[start : start + batch_size]).encode("ascii")
+            h.update(hashlib.sha256(blk).hexdigest().encode("ascii"))
+        h.update(struct.pack("<Q", len(hashes)))
+        return h.hexdigest()
+
+    return _digest_for(row_hashes), _digest_for(sorted(row_hashes))
+
+
+def test_streaming_row_digests_match_reference_across_block_boundaries(tmp_path: Path) -> None:
+    import pytest
+
+    layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
+    cases = [
+        (
+            "empty",
+            "SELECT 1::BIGINT AS k, 0.0::DOUBLE AS x, ''::VARCHAR AS s WHERE FALSE",
+        ),
+        (
+            "one",
+            "SELECT 7::BIGINT AS k, -0.0::DOUBLE AS x, 'hello'::VARCHAR AS s",
+        ),
+        (
+            "exact_128",
+            "SELECT i::BIGINT AS k, "
+            "CASE WHEN i % 10 = 0 THEN NULL::DOUBLE "
+            "WHEN i % 10 = 1 THEN CAST('nan' AS DOUBLE) "
+            "WHEN i % 10 = 2 THEN -0.0::DOUBLE "
+            "ELSE (i * 0.5)::DOUBLE END AS x, "
+            "CASE WHEN i % 7 = 0 THEN NULL::VARCHAR ELSE 'v_' || CAST(i AS VARCHAR) END AS s "
+            "FROM range(128) t(i)",
+        ),
+        (
+            "partial_150",
+            "SELECT i::BIGINT AS k, "
+            "CASE WHEN i % 10 = 0 THEN NULL::DOUBLE "
+            "WHEN i % 10 = 1 THEN CAST('nan' AS DOUBLE) "
+            "WHEN i % 10 = 2 THEN -0.0::DOUBLE "
+            "ELSE (i * 0.5)::DOUBLE END AS x, "
+            "CASE WHEN i % 7 = 0 THEN NULL::VARCHAR ELSE 'v_' || CAST(i AS VARCHAR) END AS s "
+            "FROM range(150) t(i)",
+        ),
+    ]
+    for name, sql in cases:
+        p = tmp_path / f"{name}.parquet"
+        write_parquet_from_sql(sql, p, layout, row_group_size=32)
+        exp_order, exp_multiset = _reference_row_digests(p, batch_size=64)
+        assert compute_row_order_digest(p, batch_size=64) == exp_order, name
+        assert compute_row_multiset_digest(p, batch_size=64) == exp_multiset, name
+
+    p_one = tmp_path / "one.parquet"
+    with pytest.raises(ValueError, match="batch_size must be >= 1"):
+        compute_row_order_digest(p_one, batch_size=0)
+    with pytest.raises(ValueError, match="batch_size must be >= 1"):
+        compute_row_multiset_digest(p_one, batch_size=0)
+
+
+def test_row_digests_and_full_verify_succeed_under_tight_memory_limit(tmp_path: Path) -> None:
+    from ltseq_datasets import VariantSpec, verify_variant_file
+
+    layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
+    p = tmp_path / "tight_mem_1_5m.parquet"
+    spill = tmp_path / "spill"
+    write_parquet_from_sql(
+        "SELECT (i % 257)::BIGINT AS k, (i * 17 % 1000000)::BIGINT AS v, "
+        "'s_' || CAST(i AS VARCHAR) AS s FROM range(1500000) t(i)",
+        p,
+        layout,
+        row_group_size=65_536,
+    )
+
+    exp_order = compute_row_order_digest(p, spill_dir=spill)
+    exp_multiset = compute_row_multiset_digest(p, spill_dir=spill)
+    assert compute_row_order_digest(p, spill_dir=spill, mem_limit="200MB") == exp_order
+    assert compute_row_multiset_digest(p, spill_dir=spill, mem_limit="200MB") == exp_multiset
+
+    fsha, fsize = sha256_file(p)
+    num_rows, num_rgs, _, schema = read_parquet_metadata(p)
+    variant = VariantSpec(
+        name="original",
+        filename=p.name,
+        release_asset_url=None,
+        ordering=OrderingSpec(
+            "source", (), "nulls_last", "source_file_index_asc,source_row_index_asc"
+        ),
+        row_count=num_rows,
+        row_groups=num_rgs,
+        size_bytes=fsize,
+        file_sha256=fsha,
+        row_order_digest=exp_order,
+        row_multiset_digest=exp_multiset,
+        boundary_stats=compute_boundary_stats(p, "k", spill_dir=spill, mem_limit="200MB"),
+    )
+    res = verify_variant_file(
+        p,
+        variant,
+        schema,
+        is_cached_replay=True,
+        verify_mode="full",
+        spill_dir=spill,
+        mem_limit="200MB",
+    )
+    assert res.row_order_digest == exp_order
+    assert res.row_multiset_digest == exp_multiset
