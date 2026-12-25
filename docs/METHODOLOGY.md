@@ -13,66 +13,69 @@
 
 In `nyc_tlc_yellow_2023` (`yellow_tripdata_2023-01.parquet`), **all `71,743` NULL rows** in `passenger_count`, `RatecodeID`, `store_and_fwd_flag`, `congestion_surcharge`, and `airport_fee` appear at the end of the file (indices `2,995,023..3,066,765`). A first-100k prefix has `0` NULL rows and covers only early January; `uniform_stride` spans the entire month and preserves the exact proportional NULL rate (`2,339` NULL rows, **2.339%**).
 
-On `gh_archive_2024_01` (4 consecutive hourly files) and `wikimedia_pageviews_2024_01` (domain-ordered dump), `uniform_stride` similarly avoids skewing the `small` slice to a single hour or a single Wikimedia project prefix.
+Without anonymization, `prepare.py` pushes the `uniform_stride` filter into each source file independently (using prefix row-count offsets) and passes `full` + `source` straight through `UNION ALL` under `preserve_insertion_order=true`. That avoids global full-table sorts (reducing `nyc_tlc_fhvhv_2025_h1/small` materialization from `548.7s` to `9.6s`) while producing bit-identical outputs.
 
 ## 2. Ordering, Tie-Breaking & Null Handling
 
 - **`original`**: source row order (`mode: "source"`).
 - **`ordered`**: lexicographically sorted (`mode: "sorted"`) with `nulls_last` on every key (ASC and DESC alike, matching DuckDB's `ORDER BY ... NULLS LAST` semantics).
   - `nyc_tlc_yellow_2023`: `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC, DOLocationID ASC, VendorID ASC, payment_type ASC, total_amount ASC`
-  - `gh_archive_2024_01`: `actor_id ASC, created_at ASC, id ASC`
-  - `wikimedia_pageviews_2024_01`: `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC`
+  - `gh_archive_2024_01`: `actor_id ASC, created_at ASC, id ASC` (on Option 1A pseudonymized surrogates; real `created_at` preserved)
+  - `wikimedia_pageviews_2024_01` / `wikimedia_pageviews_2024_01_6h`: `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC`
+  - `nyc_tlc_yellow_2025`: `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC`
+  - `nyc_tlc_fhvhv_2025_h1`: `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC`
 
-**Tie-breaking**: Before sorting, internal columns `(__ltseq_ds_source_file_index ASC, __ltseq_ds_source_row_index ASC)` are appended as final tie-breakers and dropped before writing Parquet so the output schema stays exact.
+**Tie-breaking**: Internal columns `(__ltseq_ds_source_file_index ASC, __ltseq_ds_source_row_index ASC)` are appended as final tie-breakers and dropped before writing Parquet.
 
 **Float NaN handling**: DuckDB places `NaN` after `+inf` and before `NULL` in `ASC NULLS LAST`, and **first** (before `+inf`) with `NULL` still last in `DESC NULLS LAST`. `verify_parquet_order` mirrors this exact ordering.
 
-## 3. Canonical Physical Layout & Format Recommendation
+## 3. Canonical Physical Layout & Row-Group Sizing
 
-Every supported upstream format (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) is converted during `prepare` / `materialize` by **DuckDB `2.0.1`** (with `preserve_insertion_order=true`, automatic out-of-core disk spilling to `<cache_dir>/.duckdb_spill`, and optional `--mem-limit`):
+Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`, automatic `MemAvailable`/cgroup-aware disk spilling to `<cache_dir>/.duckdb_spill`, optional `--mem-limit`):
 
 - `format`: `parquet`, `PARQUET_VERSION V2` (`version`: `"2.6"`, `data_page_version`: `"2.0"`)
 - `compression`: `"zstd"`, `compression_level`: `3`
-- `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for `large`
+- `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for Tier D `large`, `131,072` for Tier B/C `large`
 - Verified deterministic across thread counts (`threads=1/4/8`).
 
-### Format Comparison
+## 4. Original vs Ordered Run-Length & Tier Sizing (`v0.1.0`)
 
-| Format | Fit for LTSeq Cross-Version Benchmarks | Trade-offs | Recommendation |
-|---|---|---|---|
-| **Parquet v2 (`2.6`, `data_page_version="2.0"`) + ZSTD (level 3)** | Exercises LTSeq's native Rust `parquet 60.2` / `datafusion 56` reader and direct row-group fast paths (`group_ordered`, `search_pattern_count`) | Good balance of compact cache size, fast decode, deterministic bytes, and realistic columnar I/O | **Default (already used across all `v0.1.0` datasets)** |
-| **Parquet v2 + LZ4 / Snappy / Uncompressed** | Same Parquet code paths with lower CPU spent on decompression | Larger disk footprint and cache I/O | Optional future profile when isolating pure compute kernels from decompression |
-| **Arrow IPC / Feather v2** | Zero-copy/mmap load for in-memory tests | Bypasses LTSeq's direct Parquet row-group fast paths, page decoding, and statistics pruning | Not recommended as primary catalog format (keep for targeted in-memory microbenchmarks inside LTSeq) |
+| Dataset | Key | Profile | Tier / Dist | Variant | Rows | RGs | Size (bytes) | Distinct | Run Count | Avg Run Length | Max Run Length | Boundary Density |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `nyc_tlc_yellow_2023` | `PULocationID` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 1,841,197 | 220 | 96,661 | 1.035 | 5 | 0.9666100 |
+| `nyc_tlc_yellow_2023` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 1,831,864 | 220 | 220 | 454.545 | 5,225 | 0.0022000 |
+| `nyc_tlc_yellow_2023` | `PULocationID` | `large` | D / `release_asset` | `original` | 3,066,766 | 47 | 51,088,609 | 257 | 2,860,674 | 1.072 | 18 | 0.9327983 |
+| `nyc_tlc_yellow_2023` | `PULocationID` | `large` | D / `release_asset` | `ordered` | 3,066,766 | 47 | 41,164,103 | 257 | 257 | 11,932.942 | 160,030 | 0.0000838 |
+| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 2,427,980 | 41,430 | 96,493 | 1.036 | 8 | 0.9649300 |
+| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 2,298,362 | 41,430 | 41,430 | 2.414 | 12,065 | 0.4143000 |
+| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `original` | 1,093,939 | 17 | 21,163,667 | 192,107 | 1,042,794 | 1.049 | 33 | 0.9532469 |
+| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `ordered` | 1,093,939 | 17 | 16,344,927 | 192,107 | 192,107 | 5.694 | 132,721 | 0.1756103 |
+| `wikimedia_pageviews_2024_01` | `count_views` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 1,235,107 | 217 | 60,167 | 1.662 | 40 | 0.6016700 |
+| `wikimedia_pageviews_2024_01` | `count_views` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 1,322,053 | 217 | 217 | 460.829 | 59,029 | 0.0021700 |
+| `wikimedia_pageviews_2024_01` | `count_views` | `large` | D / `release_asset` | `original` | 7,753,171 | 119 | 68,370,815 | 1,227 | 4,602,882 | 1.684 | 405 | 0.5936773 |
+| `wikimedia_pageviews_2024_01` | `count_views` | `large` | D / `release_asset` | `ordered` | 7,753,171 | 119 | 72,735,646 | 1,227 | 1,227 | 6,318.803 | 4,579,080 | 0.0001583 |
+| `nyc_tlc_yellow_2025` | `PULocationID` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 2,252,893 | 243 | 97,049 | 1.030 | 4 | 0.9704900 |
+| `nyc_tlc_yellow_2025` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 2,435,559 | 243 | 243 | 411.523 | 4,380 | 0.0024300 |
+| `nyc_tlc_yellow_2025` | `PULocationID` | `large` | B / `release_asset` | `original` | 48,722,602 | 372 | 794,417,332 | 262 | 45,459,790 | 1.072 | 25 | 0.9330329 |
+| `nyc_tlc_yellow_2025` | `PULocationID` | `large` | B / `release_asset` | `ordered` | 48,722,602 | 372 | 686,814,236 | 262 | 262 | 185,964.130 | 2,125,560 | 0.0000054 |
+| `wikimedia_pageviews_2024_01_6h` | `count_views` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 1,402,918 | 221 | 61,350 | 1.630 | 46 | 0.6135000 |
+| `wikimedia_pageviews_2024_01_6h` | `count_views` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 1,323,221 | 221 | 221 | 452.489 | 58,182 | 0.0022100 |
+| `wikimedia_pageviews_2024_01_6h` | `count_views` | `large` | B / `release_asset` | `original` | 48,928,827 | 374 | 425,801,653 | 2,742 | 29,500,224 | 1.659 | 486 | 0.6029211 |
+| `wikimedia_pageviews_2024_01_6h` | `count_views` | `large` | B / `release_asset` | `ordered` | 48,928,827 | 374 | 352,317,091 | 2,742 | 2,742 | 17,844.211 | 28,473,353 | 0.0000560 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 4,190,667 | 257 | 99,272 | 1.007 | 3 | 0.9927200 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 4,451,551 | 257 | 257 | 389.105 | 1,941 | 0.0025700 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `original` | 120,995,191 | 924 | 3,099,271,919 | 263 | 114,639,509 | 1.055 | 16 | 0.9474716 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `ordered` | 120,995,191 | 924 | 2,913,995,535 | 263 | 263 | 460,057.760 | 2,410,253 | 0.0000022 |
 
-## 4. Original vs Ordered Run-Length & Sampling Effects (for `#602`)
-
-| Dataset | Key | Profile | Variant | Rows | RGs | Size (bytes) | Distinct | Run Count | Avg Run Length | Max Run Length | Boundary Density |
-|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `nyc_tlc_yellow_2023` | `PULocationID` | `small` | `original` | 100,000 | 7 | 1,841,197 | 220 | 96,661 | 1.035 | 5 | 0.96661 |
-| `nyc_tlc_yellow_2023` | `PULocationID` | `small` | `ordered` | 100,000 | 7 | 1,831,864 | 220 | 220 | 454.545 | 5,225 | 0.00220 |
-| `nyc_tlc_yellow_2023` | `PULocationID` | `large` | `original` | 3,066,766 | 47 | 51,088,609 | 257 | 2,860,674 | 1.072 | 18 | 0.93280 |
-| `nyc_tlc_yellow_2023` | `PULocationID` | `large` | `ordered` | 3,066,766 | 47 | 41,164,103 | 257 | 257 | 11,932.942 | 160,030 | 0.0000838 |
-| `gh_archive_2024_01` | `actor_id` | `small` | `original` | 100,000 | 7 | 2,970,780 | 41,430 | 96,493 | 1.036 | 8 | 0.96493 |
-| `gh_archive_2024_01` | `actor_id` | `small` | `ordered` | 100,000 | 7 | 2,453,624 | 41,430 | 41,430 | 2.414 | 12,065 | 0.41430 |
-| `gh_archive_2024_01` | `actor_id` | `large` | `original` | 1,093,939 | 17 | 26,575,443 | 192,107 | 1,042,794 | 1.049 | 33 | 0.95325 |
-| `gh_archive_2024_01` | `actor_id` | `large` | `ordered` | 1,093,939 | 17 | 17,141,746 | 192,107 | 192,107 | 5.694 | 132,721 | 0.17561 |
-| `wikimedia_pageviews_2024_01` | `count_views` | `small` | `original` | 100,000 | 7 | 1,235,107 | 217 | 60,167 | 1.662 | 40 | 0.60167 |
-| `wikimedia_pageviews_2024_01` | `count_views` | `small` | `ordered` | 100,000 | 7 | 1,322,053 | 217 | 217 | 460.829 | 59,029 | 0.00217 |
-| `wikimedia_pageviews_2024_01` | `count_views` | `large` | `original` | 7,753,171 | 119 | 68,370,815 | 1,227 | 4,602,882 | 1.684 | 405 | 0.59368 |
-| `wikimedia_pageviews_2024_01` | `count_views` | `large` | `ordered` | 7,753,171 | 119 | 72,735,646 | 1,227 | 1,227 | 6,318.803 | 4,579,080 | 0.0001583 |
-
-### How Sampling Affects `#602` Runs
-
-- **`nyc_tlc_yellow_2023`** (`ordered`): uniform-stride sampling reduces average run length ~26x (`11,933` → `455`) and drops 37 rare zones (`257` → `220`).
-- **`gh_archive_2024_01`** (`ordered`): naturally high cardinality and skewed — even in `large`, average run length is `5.69` (density `0.176`) while bot actors reach `132,721` consecutive rows.
-- **`wikimedia_pageviews_2024_01`** (`ordered`): extreme Zipfian skew — a single run (`count_views == 1`) spans `4,579,080` rows (~59% of the entire table), crossing dozens of row groups in `large` (119 RGs).
+All 22 `release_asset` files total **`2,557,231,451` bytes (`2.38 GiB`)**, with largest single file **`794.4 MB`** (comfortably below GitHub Releases' `2 GiB` per-asset limit).
 
 ## 5. Separate Timing Measurement
 
-Preparation and verification timings are always recorded separately from benchmark execution under `timing_seconds` in the JSON output and cached receipt:
+Preparation, download, and verification timings are always recorded separately from benchmark execution under `timing_seconds`:
 
-- `fetch` — anonymous HTTPS download (`0.0` on cache hit or offline replay)
+- `fetch` — anonymous HTTPS raw upstream download (`0.0` on cache hit or Release asset fetch)
+- `fetch_release` — GitHub Release asset download (`0.0` on cache hit or rebuild from source)
 - `verify_raw` — SHA-256 verification of cached raw source(s)
-- `prepare_original` / `prepare_ordered` — parse/select/sort/write for each variant
-- `verify_prepared` — file SHA-256, schema, row/RG count, physical sort order, `row_order_digest`, `row_multiset_digest`, and boundary stats verification (recorded on both initial build and offline replay)
+- `prepare_original` / `prepare_ordered` — parse/select/pseudonymize/sort/write for each variant
+- `verify_prepared` — cached/downloaded/built file verification (`full` or `sha256` on replay)
 - `total_preparation` — wall-clock total for the invocation

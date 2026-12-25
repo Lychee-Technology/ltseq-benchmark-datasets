@@ -4,17 +4,22 @@ Issue `Lychee-Technology/ltseq-benchmark-datasets#1` asked to evaluate candidate
 
 ## Selected Datasets (`v0.1.0`)
 
-| Dataset ID | Publisher / Provenance | Format & Raw Size | License / Terms | Benchmark Role |
-|---|---|---|---|---|
-| **`nyc_tlc_yellow_2023`** | Authoritative publisher: NYC Taxi and Limousine Commission (TLC), `yellow_tripdata_2023-01.parquet` | Parquet, `47.7 MB` (anonymous HTTPS, HTTP 200) | NYC Open Data (Local Law 11 of 2012) & [NYC.gov Terms of Use](https://www.nyc.gov/home/terms-of-use.page); no registration; TLC disclaimer recorded | Tabular numeric/timestamp trips, tail NULLs (2.34%), long ordered runs. See [NYC_TLC_2020_2026_SURVEY.md](NYC_TLC_2020_2026_SURVEY.md) for 2020–2026 survey |
-| **`gh_archive_2024_01`** | GH Archive (public GitHub Events timeline), `2024-01-15-{12..15}.json.gz` | `gh_archive_ndjson_gz` → 10-col metadata-only Parquet, `527.8 MB` raw compressed (4 hrs) | GH Archive code MIT / docs CC-BY-4.0; no NonCommercial restriction; `payload` stripped (no code snippets or commit emails) | Ordered event stream replacing ClickBench `hits`: sessionization, pattern funnels, high-cardinality actor/repo strings, ~78% NULL `org` fields, skewed bot runs |
-| **`wikimedia_pageviews_2024_01`** | Wikimedia Foundation Analytics, `pageviews-20240115-120000.gz` | `wikimedia_pageviews_gz` → 5-col Parquet, `65.7 MB` raw compressed (`7.75M` rows) | **CC0 1.0 Universal** (Public Domain dedication — zero NC/SA restrictions) | Ultra-high-cardinality multilingual UTF-8 strings, mixed `DESC`/`ASC` order verification, extreme Zipfian tail runs (4.58M rows at `count_views=1`) |
+| Dataset ID | Publisher / Provenance | Format & Scale | Tier / Distribution | License / Terms | Benchmark Role |
+|---|---|---|---|---|---|
+| **`nyc_tlc_yellow_2023`** | NYC TLC, `yellow_tripdata_2023-01.parquet` | Parquet, `3.07M` rows (`47.7 MB` raw) | **D** / `release_asset` | NYC Open Data / NYC.gov Terms | Compact tabular trips, tail NULLs (2.34%), long ordered runs |
+| **`nyc_tlc_yellow_2025`** | NYC TLC, `yellow_tripdata_2025-{01..12}.parquet` | Parquet, `48.72M` rows (uniform 20-col era #4) | **B** / `release_asset` (`794.4 MB` / `686.8 MB`) | NYC Open Data / NYC.gov Terms | Signal-over-noise algorithm/SIMD & parallel scan proof (`< 2 GiB`/file) |
+| **`nyc_tlc_fhvhv_2025_h1`** | NYC TLC, `fhvhv_tripdata_2025-{01..06}.parquet` | Parquet, `121.00M` rows (uniform 25-col era #4) | **D** `small` / **C** `large` **`rebuild_only`** (`3.10 GB` / `2.91 GB`) | NYC Open Data / NYC.gov Terms | Peak RSS, memory scaling & spill stress (`.env` local cache reuse) |
+| **`gh_archive_2024_01`** | GH Archive, `2024-01-15-{12..15}.json.gz` | `gh_archive_ndjson_gz` → 10-col metadata-only Parquet, `1.09M` rows | **D** / `release_asset` (**Option 1A pseudonymized**) | GH Archive MIT / CC-BY-4.0; payload stripped & pseudonymized | Ordered event stream replacing ClickBench `hits`: sessionization, pattern funnels, ~74.5% NULL `org` fields, skewed bot runs, zero raw PII |
+| **`wikimedia_pageviews_2024_01`** | Wikimedia Foundation Analytics, `pageviews-20240115-120000.gz` | `wikimedia_pageviews_gz` → 5-col Parquet, `7.75M` rows | **D** / `release_asset` | **CC0 1.0 Universal** | Compact multilingual UTF-8 string grouping, mixed `DESC`/`ASC` order |
+| **`wikimedia_pageviews_2024_01_6h`** | Wikimedia Foundation Analytics, `pageviews-20240115-{12..17}0000.gz` | `wikimedia_pageviews_gz` → 5-col Parquet, `48.93M` rows | **B** / `release_asset` (`425.8 MB` / `352.3 MB`) | **CC0 1.0 Universal** | Signal-over-noise UTF-8 string grouping, Zipfian tail run (28.5M rows at `count_views=1`) |
+
+See [NYC_TLC_2020_2026_SURVEY.md](NYC_TLC_2020_2026_SURVEY.md) for the full 2020–2026 schema-evolution survey across all 327 NYC TLC files.
 
 ## Rejected / Removed Sources
 
 | Source | Publisher / Location | License / Terms | Reason Rejected / Removed |
 |---|---|---|---|
-| **ClickBench `hits`** (`hits.parquet` / `hits_0.parquet`) | ClickHouse / Yandex Metrica | [CC BY-NC-SA 4.0](https://github.com/ClickHouse/ClickBench/blob/main/LICENSE) (**NonCommercial** + ShareAlike) | **Removed from catalog.** The NonCommercial restriction conflicts with commercial use by `Lychee Technology Inc.` and MIT downstream users of `ltseq`. Replaced by `gh_archive_2024_01` + `wikimedia_pageviews_2024_01` |
+| **ClickBench `hits`** (`hits.parquet` / `hits_0.parquet`) | ClickHouse / Yandex Metrica | [CC BY-NC-SA 4.0](https://github.com/ClickHouse/ClickBench/blob/main/LICENSE) (**NonCommercial** + ShareAlike) | **Removed from catalog.** The NonCommercial restriction conflicts with commercial use by `Lychee Technology Inc.` and MIT downstream users of `ltseq`. Replaced by `gh_archive_2024_01` + Wikimedia Pageviews |
 | **Hugging Face `ananttripathiak/NYC-TAXI-Parquet-Dataframe`** | Unofficial third-party repack (`d1e1dec271b4f93755b02eaeb4fdc9c9d48cb530`) | README contains only `license: mit` frontmatter with no provenance/lineage | **Rejected.** Unofficial repack (+58% larger than official TLC `2023-01` file: 75.4 MB vs 47.7 MB); use authoritative NYC TLC CloudFront URL directly |
 
 ## Notes on Other Evaluated Sources
