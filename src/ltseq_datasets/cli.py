@@ -347,7 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify-mode",
         choices=("full", "sha256"),
         default=None,
-        help="Cached replay verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+        help="Cached replay verification mode (default: full or JSON config verify_mode)",
     )
     p_prep.add_argument(
         "--mem-limit",
@@ -377,7 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify-mode",
         choices=("full", "sha256"),
         default=None,
-        help="Cached replay verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+        help="Cached replay verification mode (default: full or JSON config verify_mode)",
     )
     p_mat.add_argument(
         "--mem-limit",
@@ -394,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify-mode",
         choices=("full", "sha256"),
         default=None,
-        help="Verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+        help="Verification mode (default: full or JSON config verify_mode)",
     )
     p_ver.set_defaults(func=_cmd_verify)
 

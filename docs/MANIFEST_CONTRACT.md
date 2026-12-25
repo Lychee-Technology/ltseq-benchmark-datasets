@@ -51,31 +51,29 @@ Every materialized variant records three SHA-256 digests:
 
 For profiles offering both `original` and `ordered` variants, manifest validation and runtime verification both enforce identical schema, `row_count`, and `row_multiset_digest`.
 
-## JSON Config & Environment Variable Override Contract
+## JSON Configuration Contract
 
-Zero-dependency JSON configuration loader (`src/ltseq_datasets/config.py`). Precedence: **CLI flags > environment variables > JSON config file > built-in defaults**. See [`ltseq-datasets.config.example.json`](../ltseq-datasets.config.example.json).
+Zero-dependency JSON configuration loader (`src/ltseq_datasets/config.py`). Precedence: **CLI flags > JSON config file > built-in defaults**. **Environment variables are ignored** and cannot override or clear JSON configuration values. See [`ltseq-datasets.config.example.json`](../ltseq-datasets.config.example.json).
 
 **Discovery scope (CLI only):**
 - CLI commands resolve the JSON config file in this order:
   1. Explicit `--config <path>`
-  2. `LTSEQ_DATASETS_CONFIG` environment variable
-  3. `<catalog_root>/ltseq-datasets.config.json` (gitignored)
-  4. `${XDG_CONFIG_HOME:-~/.config}/ltseq-benchmark-datasets/config.json`
-- The CLI never auto-loads `.env` or scans the caller's `CWD` for config files.
+  2. `<catalog_root>/ltseq-datasets.config.json` (gitignored)
+  3. `~/.config/ltseq-benchmark-datasets/config.json`
+- The CLI never reads `.env`, never scans the caller's `CWD`, and never reads configuration from environment variables.
 - The Python API (`materialize()`) never auto-discovers config files on disk; pass `config=load_config(...)` explicitly when desired (keyword arguments override `config`).
 
-| JSON Key | Env Var Override | Type / Meaning |
-|---|---|---|
-| `cache_dir` | `LTSEQ_DATASETS_CACHE_DIR` | String or `null`; local cache root outside Git |
-| *(file path)* | `LTSEQ_DATASETS_CONFIG` | Optional explicit path to another JSON config file |
-| `skip_build` | `LTSEQ_DATASETS_SKIP_BUILD` | Boolean (`1`/`0` in env); globally require local cache/overrides instead of downloading or rebuilding |
-| `skip_build_tiers` | `LTSEQ_DATASETS_SKIP_BUILD_TIERS` | Array of strings (comma-separated in env, e.g. `["C"]` / `C`); empty env clears JSON value |
-| `skip_build_datasets` | `LTSEQ_DATASETS_SKIP_BUILD_DATASETS` | Array of dataset IDs (comma-separated in env); empty env clears JSON value |
-| `local_files` | `LTSEQ_DATASETS_LOCAL_FILE_<DATASET_ID>__<PROFILE>__<VARIANT>` | Nested object `{dataset_id: {profile: {variant: path}}}` (case-insensitive IDs); env merges per-variant (empty value deletes JSON entry) |
-| `prefer_release` | `LTSEQ_DATASETS_PREFER_RELEASE` | Boolean; prefer GitHub Release assets for `release_asset` profiles (default `true`) |
-| `verify_mode` | `LTSEQ_DATASETS_VERIFY_MODE` | `"full"` (default) or `"sha256"` |
-| `offline` | `LTSEQ_DATASETS_OFFLINE` | Boolean; forbid all network requests |
-| `mem_limit` | `LTSEQ_DATASETS_MEM_LIMIT` | String or `null`; optional DuckDB `memory_limit` override (e.g. `"8GB"`; empty env clears to `null`) |
+| JSON Key | Type / Meaning |
+|---|---|
+| `cache_dir` | String or `null`; local cache root outside Git |
+| `skip_build` | Boolean; globally require local cache/overrides instead of downloading or rebuilding |
+| `skip_build_tiers` | Array of strings (e.g. `["C"]`); tiers to skip building |
+| `skip_build_datasets` | Array of dataset IDs to skip building |
+| `local_files` | Nested object `{dataset_id: {profile: {variant: path}}}` (case-insensitive IDs) |
+| `prefer_release` | Boolean; prefer GitHub Release assets for `release_asset` profiles (default `true`) |
+| `verify_mode` | `"full"` (default) or `"sha256"` |
+| `offline` | Boolean; forbid all network requests |
+| `mem_limit` | String or `null`; optional DuckDB `memory_limit` override (e.g. `"8GB"`) |
 
 ## Cache Layout
 
@@ -102,11 +100,11 @@ Cache directories, local `ltseq-datasets.config.json`, and any `.env` files must
 |---|---|
 | `MANIFEST_DIGEST_MISMATCH` | Manifest file does not match snapshot index or caller-pinned digest |
 | `COMMIT_MISMATCH` | Reserved for caller-side repo commit verification (`#599`) |
-| `INVALID_MANIFEST` | Schema violation, missing file, bad SHA-256, non-`public_real` category, `release_asset >= 2 GiB`, duplicate release filename, invalid JSON config/env override, or invariant failure |
+| `INVALID_MANIFEST` | Schema violation, missing file, bad SHA-256, non-`public_real` category, `release_asset >= 2 GiB`, duplicate release filename, invalid JSON config, or invariant failure |
 | `CORRUPTED_CACHE` | Existing cached raw, prepared, or overridden file fails size, SHA-256, metadata, or canonical digest checks (never silently overwritten) |
 | `UPSTREAM_BYTES_CHANGED` | Downloaded upstream source or GitHub Release asset differs from pinned `size_bytes` or SHA-256 (temp `.part` file is deleted, never installed) |
 | `SOURCE_UNAVAILABLE` | HTTP error (e.g., 404/503), timeout, or connection failure |
-| `CACHE_MISSING_OFFLINE` | Required raw/prepared file missing under `offline=True` or `skip_build=True`, or a configured `LTSEQ_DATASETS_LOCAL_FILE_*` path does not exist |
+| `CACHE_MISSING_OFFLINE` | Required raw/prepared file missing under `offline=True` or `skip_build=True`, or a configured `local_files` path does not exist |
 | `OUTPUT_DIGEST_MISMATCH` | Freshly prepared file disagrees with manifest digests |
 | `ORDER_VIOLATION` | Physical Parquet order check fails (intra-RG or cross-RG seam) |
 | `ROW_MEMBERSHIP_MISMATCH` | `original` and `ordered` differ in schema, `row_count`, or `row_multiset_digest` |

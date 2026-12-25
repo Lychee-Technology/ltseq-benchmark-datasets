@@ -651,7 +651,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
         ),
         encoding="utf-8",
     )
-    cfg_missing = load_config(config_file=explicit_cfg_path, environ={})
+    cfg_missing = load_config(config_file=explicit_cfg_path)
     with pytest.raises(CacheMissingOfflineError):
         materialize(
             catalog_root,
@@ -681,7 +681,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
         ),
         encoding="utf-8",
     )
-    cfg_ov = load_config(config_file=explicit_cfg_path, environ={})
+    cfg_ov = load_config(config_file=explicit_cfg_path)
     replayed = materialize(
         catalog_root,
         "v0.1.0",

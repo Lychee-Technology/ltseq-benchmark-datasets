@@ -11,7 +11,7 @@ This directory stores immutable, versioned dataset manifests and their JSON Sche
 
 ## Tiered GitHub Releases
 
-GitHub Releases attach metadata (`snapshot.json`, dataset manifests, `release-metadata.json`, and combined `SHA256SUMS.txt`) alongside verified **Tier D and Tier B** (`distribution: "release_asset"`) Parquet v2 + ZSTD assets (each strictly `< 2 GiB`). **Tier C** (`distribution: "rebuild_only"`) profiles are excluded from GitHub Releases and rebuilt locally or reused via `ltseq-datasets.config.json` / environment-variable overrides.
+GitHub Releases attach metadata (`snapshot.json`, dataset manifests, `release-metadata.json`, and combined `SHA256SUMS.txt`) alongside verified **Tier D and Tier B** (`distribution: "release_asset"`) Parquet v2 + ZSTD assets (each strictly `< 2 GiB`). **Tier C** (`distribution: "rebuild_only"`) profiles are excluded from GitHub Releases and rebuilt locally or reused via `ltseq-datasets.config.json`.
 
 Automated publishing runs via [`.github/workflows/release.yml`](../.github/workflows/release.yml) on semver tag pushes (`v*.*.*`) or guarded `workflow_dispatch` runs (defaulting to `dry_run: true`). To export a bundle locally:
 

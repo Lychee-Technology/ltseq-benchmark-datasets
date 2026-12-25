@@ -310,12 +310,7 @@ def materialize_variant_with_duckdb(
 
 
 def default_cache_dir() -> Path:
-    env = os.environ.get("LTSEQ_DATASETS_CACHE_DIR")
-    if env:
-        return Path(env)
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "ltseq-benchmark-datasets"
+    return Path.home() / ".cache" / "ltseq-benchmark-datasets"
 
 
 def prepared_variant_path(
@@ -606,7 +601,7 @@ def prepare_profile(
             raise CacheMissingOfflineError(
                 f"Prepared cache missing for {manifest.dataset_id}/{profile_name} "
                 f"(tier={profile.tier}) with skip_build enabled; rebuild locally or configure "
-                "LTSEQ_DATASETS_LOCAL_FILE_<DATASET_ID>__<PROFILE>__<VARIANT>",
+                "local_files in ltseq-datasets.config.json",
                 details={
                     "dataset_id": manifest.dataset_id,
                     "profile": profile_name,
@@ -809,8 +804,8 @@ def materialize(
     """High-level entry point for consumers such as ``Lychee-Technology/ltseq#599``.
 
     Does not implicitly auto-discover config files on disk. Pass ``config=load_config(...)``
-    to apply a JSON configuration file and environment-variable overrides; explicit keyword
-    arguments always take precedence over ``config``.
+    to apply a JSON configuration file; explicit keyword arguments always take precedence
+    over ``config``. Environment variables are ignored.
     """
     manifest, digest, _ = resolve_manifest(
         catalog_root,

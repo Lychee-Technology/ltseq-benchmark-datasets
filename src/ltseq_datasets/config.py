@@ -1,9 +1,12 @@
-"""Zero-dependency JSON config and environment-variable override loader for ltseq-benchmark-datasets."""
+"""Zero-dependency JSON configuration loader for ltseq-benchmark-datasets.
+
+Configuration comes strictly from a JSON config file and explicit CLI/API overrides;
+environment variables are ignored.
+"""
 
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,9 +17,6 @@ from ltseq_datasets.errors import ManifestError
 DEFAULT_CONFIG_FILENAME = "ltseq-datasets.config.json"
 VALID_TIERS = frozenset({"A", "B", "C", "D"})
 VALID_VERIFY_MODES = frozenset({"full", "sha256"})
-_LOCAL_FILE_PREFIX = "LTSEQ_DATASETS_LOCAL_FILE_"
-_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
-_FALSE_VALUES = frozenset({"0", "false", "no", "off", ""})
 _CONFIG_KEYS = frozenset(
     {
         "cache_dir",
@@ -30,34 +30,6 @@ _CONFIG_KEYS = frozenset(
         "local_files",
     }
 )
-
-
-def _parse_bool(raw: str, name: str) -> bool:
-    norm = raw.strip().lower()
-    if norm in _TRUE_VALUES:
-        return True
-    if norm in _FALSE_VALUES:
-        return False
-    raise ManifestError(
-        f"Invalid boolean value {raw!r} for {name}; expected 1/0, true/false, yes/no, or on/off",
-        details={"setting": name, "value": raw},
-    )
-
-
-def _parse_csv_set(raw: str | None, *, upper: bool = False, lower: bool = False) -> frozenset[str]:
-    if not raw:
-        return frozenset()
-    items: set[str] = set()
-    for part in raw.split(","):
-        token = part.strip()
-        if not token:
-            continue
-        if upper:
-            token = token.upper()
-        elif lower:
-            token = token.lower()
-        items.add(token)
-    return frozenset(items)
 
 
 def _require_bool_field(value: Any, name: str, path: Path) -> bool:
@@ -233,15 +205,13 @@ def parse_config_file(path: Path) -> dict[str, Any]:
     return parsed
 
 
-def _default_cache_dir_from_env(environ: Mapping[str, str]) -> Path:
-    xdg = environ.get("XDG_CACHE_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".cache"
-    return base / "ltseq-benchmark-datasets"
+def _default_cache_dir() -> Path:
+    return Path.home() / ".cache" / "ltseq-benchmark-datasets"
 
 
 @dataclass(frozen=True)
 class CatalogConfig:
-    """Resolved runtime configuration combining defaults, JSON config file, env vars, and CLI flags."""
+    """Resolved runtime configuration combining built-in defaults, JSON config, and CLI flags."""
 
     cache_dir: Path
     offline: bool = False
@@ -288,7 +258,6 @@ class CatalogConfig:
 
 def _find_config_file(
     explicit: Path | None,
-    environ: Mapping[str, str],
     catalog_root: Path | None,
     *,
     discover_default: bool,
@@ -301,23 +270,12 @@ def _find_config_file(
                 details={"config_file": str(path)},
             )
         return path
-    env_override = environ.get("LTSEQ_DATASETS_CONFIG")
-    if env_override:
-        path = Path(env_override).expanduser().resolve()
-        if not path.is_file():
-            raise ManifestError(
-                f"LTSEQ_DATASETS_CONFIG does not exist: {path}",
-                details={"config_file": str(path)},
-            )
-        return path
     if not discover_default:
         return None
     candidates: list[Path] = []
     if catalog_root is not None:
         candidates.append(catalog_root / DEFAULT_CONFIG_FILENAME)
-    xdg_config = environ.get("XDG_CONFIG_HOME")
-    config_base = Path(xdg_config).expanduser() if xdg_config else Path.home() / ".config"
-    candidates.append(config_base / "ltseq-benchmark-datasets" / "config.json")
+    candidates.append(Path.home() / ".config" / "ltseq-benchmark-datasets" / "config.json")
     for cand in candidates:
         if cand.is_file():
             return cand.resolve()
@@ -328,80 +286,48 @@ def load_config(
     *,
     catalog_root: Path | None = None,
     config_file: Path | None = None,
-    environ: Mapping[str, str] | None = None,
     cli_overrides: Mapping[str, Any] | None = None,
     discover_default: bool = True,
 ) -> CatalogConfig:
-    """Resolve configuration with precedence: CLI > environment > JSON config > defaults."""
-    active_env: Mapping[str, str] = os.environ if environ is None else environ
+    """Resolve configuration with precedence: CLI > JSON config file > built-in defaults.
+
+    Environment variables are intentionally ignored.
+    """
     resolved_config_file = _find_config_file(
-        config_file, active_env, catalog_root, discover_default=discover_default
+        config_file, catalog_root, discover_default=discover_default
     )
     file_values = parse_config_file(resolved_config_file) if resolved_config_file else {}
     overrides = cli_overrides or {}
 
     raw_cache = overrides.get("cache_dir")
-    env_cache = active_env.get("LTSEQ_DATASETS_CACHE_DIR", "").strip()
     if raw_cache is not None:
         cache_dir = Path(raw_cache).expanduser()
-    elif env_cache:
-        cache_dir = Path(env_cache).expanduser()
     elif file_values.get("cache_dir") is not None:
         cache_dir = file_values["cache_dir"]
     else:
-        cache_dir = _default_cache_dir_from_env(active_env)
+        cache_dir = _default_cache_dir()
 
     if overrides.get("offline") is not None:
         offline = bool(overrides["offline"])
-    elif "LTSEQ_DATASETS_OFFLINE" in active_env:
-        offline = _parse_bool(active_env["LTSEQ_DATASETS_OFFLINE"], "LTSEQ_DATASETS_OFFLINE")
     else:
         offline = bool(file_values.get("offline", False))
 
     if overrides.get("skip_build") is not None:
         skip_build = bool(overrides["skip_build"])
-    elif "LTSEQ_DATASETS_SKIP_BUILD" in active_env:
-        skip_build = _parse_bool(
-            active_env["LTSEQ_DATASETS_SKIP_BUILD"], "LTSEQ_DATASETS_SKIP_BUILD"
-        )
     else:
         skip_build = bool(file_values.get("skip_build", False))
 
-    if "LTSEQ_DATASETS_SKIP_BUILD_TIERS" in active_env:
-        skip_build_tiers = _parse_csv_set(active_env["LTSEQ_DATASETS_SKIP_BUILD_TIERS"], upper=True)
-        invalid_tiers = skip_build_tiers - VALID_TIERS
-        if invalid_tiers:
-            raise ManifestError(
-                f"Invalid tier(s) in LTSEQ_DATASETS_SKIP_BUILD_TIERS: {sorted(invalid_tiers)}",
-                details={"invalid_tiers": sorted(invalid_tiers)},
-            )
-    else:
-        skip_build_tiers = file_values.get("skip_build_tiers", frozenset())
-
-    if "LTSEQ_DATASETS_SKIP_BUILD_DATASETS" in active_env:
-        skip_build_datasets = _parse_csv_set(
-            active_env["LTSEQ_DATASETS_SKIP_BUILD_DATASETS"], lower=True
-        )
-    else:
-        skip_build_datasets = file_values.get("skip_build_datasets", frozenset())
+    skip_build_tiers = file_values.get("skip_build_tiers", frozenset())
+    skip_build_datasets = file_values.get("skip_build_datasets", frozenset())
 
     if overrides.get("prefer_release") is not None:
         prefer_release = bool(overrides["prefer_release"])
-    elif "LTSEQ_DATASETS_PREFER_RELEASE" in active_env:
-        prefer_release = _parse_bool(
-            active_env["LTSEQ_DATASETS_PREFER_RELEASE"], "LTSEQ_DATASETS_PREFER_RELEASE"
-        )
     else:
         prefer_release = bool(file_values.get("prefer_release", True))
 
     raw_verify_mode = overrides.get("verify_mode")
     if raw_verify_mode is not None:
         verify_mode = str(raw_verify_mode).strip().lower()
-    elif (
-        "LTSEQ_DATASETS_VERIFY_MODE" in active_env
-        and active_env["LTSEQ_DATASETS_VERIFY_MODE"].strip()
-    ):
-        verify_mode = active_env["LTSEQ_DATASETS_VERIFY_MODE"].strip().lower()
     else:
         verify_mode = str(file_values.get("verify_mode", "full"))
     if verify_mode not in VALID_VERIFY_MODES:
@@ -413,29 +339,10 @@ def load_config(
     raw_mem = overrides.get("mem_limit")
     if raw_mem is not None:
         mem_limit: str | None = str(raw_mem).strip() or None
-    elif "LTSEQ_DATASETS_MEM_LIMIT" in active_env:
-        mem_limit = active_env["LTSEQ_DATASETS_MEM_LIMIT"].strip() or None
     else:
         mem_limit = file_values.get("mem_limit")
 
     local_files: dict[tuple[str, str, str], Path] = dict(file_values.get("local_files", {}))
-    for key, val in active_env.items():
-        if not key.startswith(_LOCAL_FILE_PREFIX):
-            continue
-        suffix = key[len(_LOCAL_FILE_PREFIX) :]
-        parts = suffix.split("__")
-        if len(parts) != 3 or not all(parts):
-            raise ManifestError(
-                f"Invalid local file override variable {key!r}; expected "
-                f"{_LOCAL_FILE_PREFIX}<DATASET_ID>__<PROFILE>__<VARIANT>",
-                details={"variable": key},
-            )
-        ds_id, prof_name, var_name = (p.lower() for p in parts)
-        raw_path = val.strip()
-        if not raw_path:
-            local_files.pop((ds_id, prof_name, var_name), None)
-        else:
-            local_files[(ds_id, prof_name, var_name)] = Path(raw_path).expanduser()
 
     return CatalogConfig(
         cache_dir=cache_dir,

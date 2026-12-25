@@ -1,4 +1,4 @@
-"""Tests for zero-dependency JSON config and environment-variable override loading."""
+"""Tests for zero-dependency JSON configuration loading (CLI > JSON config > defaults)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 from ltseq_datasets import (
     DEFAULT_CONFIG_FILENAME,
     ManifestError,
+    default_cache_dir,
     load_config,
     parse_config_file,
 )
@@ -97,7 +98,7 @@ def test_parse_config_file_rejects_invalid_json_unknown_keys_and_bad_types(
         parse_config_file(tmp_path / "missing.json")
 
 
-def test_load_config_precedence_cli_over_env_over_json_config(tmp_path: Path) -> None:
+def test_load_config_precedence_cli_over_json_config_over_defaults(tmp_path: Path) -> None:
     cfg_path = tmp_path / "custom.json"
     cfg_path.write_text(
         json.dumps(
@@ -123,19 +124,12 @@ def test_load_config_precedence_cli_over_env_over_json_config(tmp_path: Path) ->
         encoding="utf-8",
     )
 
-    environ = {
-        "LTSEQ_DATASETS_CACHE_DIR": "/from/environ",
-        "LTSEQ_DATASETS_MEM_LIMIT": "12GB",
-        "LTSEQ_DATASETS_LOCAL_FILE_NYC_TLC_FHVHV_2025_H1__LARGE__ORDERED": "/from/env/ord.parquet",
-        "LTSEQ_DATASETS_LOCAL_FILE_NYC_TLC_FHVHV_2025_H1__LARGE__ORIGINAL": "",
-    }
     cfg = load_config(
         config_file=cfg_path,
-        environ=environ,
-        cli_overrides={"offline": False},
+        cli_overrides={"offline": False, "mem_limit": "12GB"},
     )
     assert cfg.config_file_used == cfg_path.resolve()
-    assert cfg.cache_dir == Path("/from/environ")
+    assert cfg.cache_dir == Path("/from/json")
     assert cfg.mem_limit == "12GB"
     assert cfg.offline is False
     assert cfg.prefer_release is False
@@ -143,43 +137,84 @@ def test_load_config_precedence_cli_over_env_over_json_config(tmp_path: Path) ->
     assert cfg.should_skip_build("any_ds", "C") is True
     assert cfg.should_skip_build("nyc_tlc_fhvhv_2025_h1", "D") is True
     assert cfg.should_skip_build("nyc_tlc_yellow_2025", "B") is False
-    assert cfg.resolve_local_file("nyc_tlc_fhvhv_2025_h1", "large", "original") is None
-    assert cfg.resolve_local_file("nyc_tlc_fhvhv_2025_h1", "large", "ordered") == Path(
-        "/from/env/ord.parquet"
+    assert cfg.resolve_local_file("nyc_tlc_fhvhv_2025_h1", "large", "original") == Path(
+        "/from/json/orig.parquet"
     )
     assert cfg.local_file_overrides_for_profile("nyc_tlc_fhvhv_2025_h1", "large") == {
-        "ordered": Path("/from/env/ord.parquet")
+        "original": Path("/from/json/orig.parquet"),
+        "ordered": Path("/from/json/ord.parquet"),
     }
 
 
-def test_env_can_clear_json_config_lists_and_mem_limit(tmp_path: Path) -> None:
-    cfg_path = tmp_path / "cfg.json"
-    cfg_path.write_text(
+def test_environment_variables_are_ignored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    env_cfg = tmp_path / "env_config.json"
+    env_cfg.write_text(json.dumps({"offline": True, "mem_limit": "1GB"}), encoding="utf-8")
+
+    monkeypatch.setenv("LTSEQ_DATASETS_CONFIG", str(env_cfg))
+    monkeypatch.setenv("LTSEQ_DATASETS_CACHE_DIR", "/should/be/ignored")
+    monkeypatch.setenv("LTSEQ_DATASETS_OFFLINE", "1")
+    monkeypatch.setenv("LTSEQ_DATASETS_SKIP_BUILD", "1")
+    monkeypatch.setenv("LTSEQ_DATASETS_SKIP_BUILD_TIERS", "")
+    monkeypatch.setenv("LTSEQ_DATASETS_SKIP_BUILD_DATASETS", "")
+    monkeypatch.setenv("LTSEQ_DATASETS_PREFER_RELEASE", "0")
+    monkeypatch.setenv("LTSEQ_DATASETS_VERIFY_MODE", "sha256")
+    monkeypatch.setenv("LTSEQ_DATASETS_MEM_LIMIT", "")
+    monkeypatch.setenv(
+        "LTSEQ_DATASETS_LOCAL_FILE_NYC_TLC_FHVHV_2025_H1__LARGE__ORDERED",
+        "/should/be/ignored.parquet",
+    )
+    monkeypatch.setenv("XDG_CACHE_HOME", "/should/be/ignored/xdg-cache")
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/should/be/ignored/xdg-config")
+
+    # Without a config file, all env vars are ignored and built-in defaults apply.
+    cfg_default = load_config(catalog_root=tmp_path / "empty_catalog")
+    assert cfg_default.config_file_used is None
+    assert cfg_default.cache_dir == fake_home / ".cache" / "ltseq-benchmark-datasets"
+    assert default_cache_dir() == fake_home / ".cache" / "ltseq-benchmark-datasets"
+    assert cfg_default.offline is False
+    assert cfg_default.skip_build is False
+    assert cfg_default.prefer_release is True
+    assert cfg_default.verify_mode == "full"
+    assert cfg_default.mem_limit is None
+    assert cfg_default.local_files == {}
+
+    # With a JSON config file, env vars cannot override or clear its values.
+    file_cfg = tmp_path / "real.json"
+    file_cfg.write_text(
         json.dumps(
             {
-                "skip_build_tiers": ["C", "D"],
+                "cache_dir": "/from/file",
+                "offline": False,
+                "skip_build_tiers": ["C"],
                 "skip_build_datasets": ["foo"],
                 "mem_limit": "8GB",
             }
         ),
         encoding="utf-8",
     )
-    cfg = load_config(
-        config_file=cfg_path,
-        environ={
-            "LTSEQ_DATASETS_SKIP_BUILD_TIERS": "",
-            "LTSEQ_DATASETS_SKIP_BUILD_DATASETS": "",
-            "LTSEQ_DATASETS_MEM_LIMIT": "",
-        },
-    )
-    assert cfg.skip_build_tiers == frozenset()
-    assert cfg.skip_build_datasets == frozenset()
-    assert cfg.mem_limit is None
+    cfg = load_config(config_file=file_cfg)
+    assert cfg.cache_dir == Path("/from/file")
+    assert cfg.offline is False
+    assert cfg.skip_build is False
+    assert cfg.skip_build_tiers == frozenset({"C"})
+    assert cfg.skip_build_datasets == frozenset({"foo"})
+    assert cfg.prefer_release is True
+    assert cfg.verify_mode == "full"
+    assert cfg.mem_limit == "8GB"
+    assert cfg.local_files == {}
 
 
-def test_config_discovery_ignores_cwd_and_supports_catalog_root_and_xdg(
+def test_config_discovery_ignores_cwd_and_supports_catalog_root_and_home_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
     cwd_dir = tmp_path / "cwd"
     cwd_dir.mkdir()
     (cwd_dir / ".env").write_text("NOT VALID=1\n", encoding="utf-8")
@@ -188,48 +223,31 @@ def test_config_discovery_ignores_cwd_and_supports_catalog_root_and_xdg(
 
     catalog_root = tmp_path / "catalog"
     catalog_root.mkdir()
-    xdg_dir = tmp_path / "xdg"
-    xdg_cfg = xdg_dir / "ltseq-benchmark-datasets" / "config.json"
-    xdg_cfg.parent.mkdir(parents=True)
-    xdg_cfg.write_text(json.dumps({"verify_mode": "sha256"}), encoding="utf-8")
+    home_cfg = fake_home / ".config" / "ltseq-benchmark-datasets" / "config.json"
+    home_cfg.parent.mkdir(parents=True)
+    home_cfg.write_text(json.dumps({"verify_mode": "sha256"}), encoding="utf-8")
 
-    # CWD files are ignored; XDG config is discovered when catalog_root has none.
-    cfg_xdg = load_config(catalog_root=catalog_root, environ={"XDG_CONFIG_HOME": str(xdg_dir)})
-    assert cfg_xdg.config_file_used == xdg_cfg.resolve()
-    assert cfg_xdg.offline is False
-    assert cfg_xdg.verify_mode == "sha256"
+    # CWD files are ignored; ~/.config/ltseq-benchmark-datasets/config.json is discovered.
+    cfg_home = load_config(catalog_root=catalog_root)
+    assert cfg_home.config_file_used == home_cfg.resolve()
+    assert cfg_home.offline is False
+    assert cfg_home.verify_mode == "sha256"
 
-    # catalog_root/ltseq-datasets.config.json takes precedence over XDG config.
+    # catalog_root/ltseq-datasets.config.json takes precedence over ~/.config.
     cat_cfg = catalog_root / DEFAULT_CONFIG_FILENAME
     cat_cfg.write_text(json.dumps({"mem_limit": "6GB"}), encoding="utf-8")
-    cfg_cat = load_config(catalog_root=catalog_root, environ={"XDG_CONFIG_HOME": str(xdg_dir)})
+    cfg_cat = load_config(catalog_root=catalog_root)
     assert cfg_cat.config_file_used == cat_cfg.resolve()
     assert cfg_cat.mem_limit == "6GB"
     assert cfg_cat.verify_mode == "full"
 
-    # LTSEQ_DATASETS_CONFIG overrides default discovery.
+    # Explicit config_file overrides default discovery.
     custom = tmp_path / "override.json"
     custom.write_text(json.dumps({"prefer_release": False}), encoding="utf-8")
-    cfg_env = load_config(
-        catalog_root=catalog_root,
-        environ={"XDG_CONFIG_HOME": str(xdg_dir), "LTSEQ_DATASETS_CONFIG": str(custom)},
-    )
-    assert cfg_env.config_file_used == custom.resolve()
-    assert cfg_env.prefer_release is False
+    cfg_exp = load_config(catalog_root=catalog_root, config_file=custom)
+    assert cfg_exp.config_file_used == custom.resolve()
+    assert cfg_exp.prefer_release is False
 
-
-def test_load_config_validates_env_overrides_and_missing_config_file(tmp_path: Path) -> None:
+    # Missing explicit config_file raises ManifestError.
     with pytest.raises(ManifestError):
-        load_config(environ={"LTSEQ_DATASETS_SKIP_BUILD_TIERS": "Z"})
-
-    with pytest.raises(ManifestError):
-        load_config(environ={"LTSEQ_DATASETS_VERIFY_MODE": "fast"})
-
-    with pytest.raises(ManifestError):
-        load_config(environ={"LTSEQ_DATASETS_LOCAL_FILE_BAD_KEY": "/tmp/a.parquet"})
-
-    with pytest.raises(ManifestError):
-        load_config(config_file=tmp_path / "does_not_exist.json", environ={})
-
-    with pytest.raises(ManifestError):
-        load_config(environ={"LTSEQ_DATASETS_CONFIG": str(tmp_path / "missing.json")})
+        load_config(config_file=tmp_path / "does_not_exist.json")
