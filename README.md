@@ -20,7 +20,7 @@ By default, `ltseq-datasets materialize` checks local cache / `.env` overrides f
 
 ## Snapshot `v0.1.0` Datasets
 
-Canonical `snapshot_digest`: `2e99c97ab1f95939352eacf177096069118a826195e56acae74e04adec97d379` (22 `release_asset` Parquet files totaling `2.38 GiB`, largest single asset `794.4 MB`).
+Canonical `snapshot_digest`: `97076a38d250b17d599b459d32770e488d74842da7d849975bb75be747496f8f` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
 
 | Dataset ID | Source Format | Full Rows | Large Tier / Dist | Large `original` / `ordered` | Ordering (`ordered` variant) | Manifest Digest |
 |---|---|---:|---|---|---|---|
@@ -29,7 +29,7 @@ Canonical `snapshot_digest`: `2e99c97ab1f95939352eacf177096069118a826195e56acae7
 | `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8, **CC0 1.0**) | 7,753,171 | **D** / `release_asset` | 68.4 MB / 72.7 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0` |
 | `nyc_tlc_yellow_2025` | `parquet` (12 monthly files, uniform 20-col era #4) | 48,722,602 | **B** / `release_asset` | 794.4 MB / 686.8 MB | `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC` | `3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade` |
 | `wikimedia_pageviews_2024_01_6h` | `wikimedia_pageviews_gz` (6 hourly files, **CC0 1.0**) | 48,928,827 | **B** / `release_asset` | 425.8 MB / 352.3 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5` |
-| `nyc_tlc_fhvhv_2025_h1` | `parquet` (6 monthly files, uniform 25-col era #4) | 120,995,191 | **C** / `rebuild_only` | 3.10 GB / 2.91 GB | `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC` | `47fc51133297fb2289c7ccdd928a6fc1d31827968019cdb1f11a39f895bc7561` |
+| `nyc_tlc_fhvhv_2025_h1` | `parquet` (6 monthly files, uniform 25-col era #4) | 120,995,191 | **B** `medium` (35M `release_asset`: 1.04 GB / 872.5 MB) · **C** `large` (`rebuild_only`) | 3.10 GB / 2.91 GB | `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC` | `0981901ce59213d5f487378a52977e145493037c3c948c6d221ae0d71173f185` |
 
 Every dataset also provides a `small` (`100,000`-row `uniform_stride`, Tier **D** `release_asset`) profile in both `original` and `ordered` variants with verified identical row membership. **ClickBench `hits` is excluded** due to its `CC BY-NC-SA 4.0` NonCommercial clause (see [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md)).
 

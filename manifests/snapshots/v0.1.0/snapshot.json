@@ -11,7 +11,7 @@
     {
       "dataset_id": "nyc_tlc_fhvhv_2025_h1",
       "manifest_file": "nyc_tlc_fhvhv_2025_h1.json",
-      "manifest_digest": "47fc51133297fb2289c7ccdd928a6fc1d31827968019cdb1f11a39f895bc7561"
+      "manifest_digest": "0981901ce59213d5f487378a52977e145493037c3c948c6d221ae0d71173f185"
     },
     {
       "dataset_id": "nyc_tlc_yellow_2023",

@@ -300,6 +300,84 @@
         }
       }
     },
+    "medium": {
+      "description": "35,000,000-row uniform-stride slice across H1 2025 NYC FHVHV records (25-column wide table, Tier B release asset < 2 GiB).",
+      "tier": "B",
+      "distribution": "release_asset",
+      "row_group_size": 131072,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 35000000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_medium_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_fhvhv_2025_h1_medium_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 35000000,
+          "row_groups": 268,
+          "size_bytes": 1036534829,
+          "file_sha256": "b37d52c2102237bb81d9874ef9f26a979ff6fd9130859f3fee9e7d7881ca48e5",
+          "row_order_digest": "e599f9b821c8067aa277a5277b0b4cd8dd29ef3b09368c29aebeed90694ab789",
+          "row_multiset_digest": "91a9a89efc4d15965d0b71ce6baf54cee0b6ae795823d5781c0111d98b532e86",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 35000000,
+            "distinct_values": 263,
+            "null_count": 0,
+            "run_count": 34699921,
+            "avg_run_length": 1.008648,
+            "max_run_length": 7,
+            "boundary_density": 0.9914263143
+          }
+        },
+        "ordered": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_medium_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_fhvhv_2025_h1_medium_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "dropoff_datetime",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 35000000,
+          "row_groups": 268,
+          "size_bytes": 872497066,
+          "file_sha256": "56c18aa02de65b886daa42916e8dcbb125e475f6bf9bc1dae39ef004adc8a485",
+          "row_order_digest": "f681c20a36ad39a5e285f3b0afa41581e60eeec918a74137e3d57a6894e9740b",
+          "row_multiset_digest": "91a9a89efc4d15965d0b71ce6baf54cee0b6ae795823d5781c0111d98b532e86",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 35000000,
+            "distinct_values": 263,
+            "null_count": 0,
+            "run_count": 263,
+            "avg_run_length": 133079.847909,
+            "max_run_length": 697319,
+            "boundary_density": 7.5143e-06
+          }
+        }
+      }
+    },
     "large": {
       "description": "Full H1 2025 (2025-01..2025-06) NYC High-Volume FHV trip records (uniform 25-column schema era #4, Tier C rebuild_only \u2014 exceeds GitHub Release 2 GiB asset limit).",
       "tier": "C",

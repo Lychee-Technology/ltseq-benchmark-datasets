@@ -11,7 +11,7 @@ This repository never commits upstream or prepared dataset files to Git. For Tie
 - **Source Files**:
   - `nyc_tlc_yellow_2023`: `yellow_tripdata_2023-01.parquet` (Tier D, `release_asset`)
   - `nyc_tlc_yellow_2025`: `yellow_tripdata_2025-{01..12}.parquet` (Tier B `large`, `release_asset`; uniform 20-col schema era #4)
-  - `nyc_tlc_fhvhv_2025_h1`: `fhvhv_tripdata_2025-{01..06}.parquet` (Tier D `small` `release_asset`; Tier C `large` **`rebuild_only`**; uniform 25-col schema era #4)
+  - `nyc_tlc_fhvhv_2025_h1`: `fhvhv_tripdata_2025-{01..06}.parquet` (Tier D `small` & Tier B `medium` 35M `release_asset`; Tier C `large` **`rebuild_only`**; uniform 25-col schema era #4)
   - Base URL: `https://d37ci6vzurychx.cloudfront.net/trip-data/`
 - **Governing Terms**: NYC Open Data (Local Law 11 of 2012) and [NYC.gov Terms of Use](https://www.nyc.gov/home/terms-of-use.page)
 - **Attribution**: Data provided by the New York City Taxi and Limousine Commission (TLC), collected by authorized TPEP/FHVHV technology providers.

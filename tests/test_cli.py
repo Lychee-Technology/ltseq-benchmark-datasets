@@ -184,8 +184,7 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
         assert ds["sources"] and all(
             s["url"].startswith("https://") and len(s["sha256"]) == 64 for s in ds["sources"]
         )
-        for profile_name in ("small", "large"):
-            prof_info = ds["parquet_outputs"][profile_name]
+        for prof_info in ds["parquet_outputs"].values():
             assert prof_info["tier"] in ("A", "B", "C", "D")
             assert prof_info["distribution"] in ("release_asset", "rebuild_only")
             for variant_name in ("original", "ordered"):
@@ -195,8 +194,14 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
                 assert len(out_info["row_multiset_digest"]) == 64
                 if prof_info["distribution"] == "release_asset":
                     assert out_info["release_asset_url"].startswith("https://")
+                    assert out_info["size_bytes"] < 2 * 1024 * 1024 * 1024
                 else:
                     assert out_info["release_asset_url"] is None
+    fhvhv_med = ds_by_id["nyc_tlc_fhvhv_2025_h1"]["parquet_outputs"]["medium"]
+    assert fhvhv_med["tier"] == "B"
+    assert fhvhv_med["distribution"] == "release_asset"
+    assert fhvhv_med["variants"]["original"]["row_count"] == 35_000_000
+    assert fhvhv_med["variants"]["ordered"]["row_count"] == 35_000_000
 
     # Every line in SHA256SUMS.txt matches disk bytes.
     sums_lines = (out_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").strip().splitlines()

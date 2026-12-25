@@ -64,10 +64,12 @@ Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`,
 | `wikimedia_pageviews_2024_01_6h` | `count_views` | `large` | B / `release_asset` | `ordered` | 48,928,827 | 374 | 352,317,091 | 2,742 | 2,742 | 17,844.211 | 28,473,353 | 0.0000560 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 4,190,667 | 257 | 99,272 | 1.007 | 3 | 0.9927200 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 4,451,551 | 257 | 257 | 389.105 | 1,941 | 0.0025700 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `medium` | B / `release_asset` | `original` | 35,000,000 | 268 | 1,036,534,829 | 263 | 34,699,921 | 1.009 | 7 | 0.9914263 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `medium` | B / `release_asset` | `ordered` | 35,000,000 | 268 | 872,497,066 | 263 | 263 | 133,079.848 | 697,319 | 0.0000075 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `original` | 120,995,191 | 924 | 3,099,271,919 | 263 | 114,639,509 | 1.055 | 16 | 0.9474716 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `ordered` | 120,995,191 | 924 | 2,913,995,535 | 263 | 263 | 460,057.760 | 2,410,253 | 0.0000022 |
 
-All 22 `release_asset` files total **`2,557,231,451` bytes (`2.38 GiB`)**, with largest single file **`794.4 MB`** (comfortably below GitHub Releases' `2 GiB` per-asset limit).
+All 24 `release_asset` files total **`4,466,263,346` bytes (`4.16 GiB`)**, with largest single file **`988.5 MiB`** (comfortably below GitHub Releases' `2 GiB` per-asset limit).
 
 ## 5. Separate Timing Measurement
 

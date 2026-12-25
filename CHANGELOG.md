@@ -5,11 +5,11 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 ## v0.1.0 (Initial Tiered Snapshot)
 
 - **Status**: Manifests and tooling delivered in PR #2; Git tag `v0.1.0` to be created on `main` after merge.
-- **Snapshot digest**: `2e99c97ab1f95939352eacf177096069118a826195e56acae74e04adec97d379`
+- **Snapshot digest**: `97076a38d250b17d599b459d32770e488d74842da7d849975bb75be747496f8f`
 - **Catalog tooling**: `ltseq-benchmark-datasets` `0.1.0` (Python `3.13.18`, **DuckDB `2.0.1`** — sole runtime dependency).
 - **Backend**: Pure **DuckDB `2.0.1`** parses, samples (zero-sort per-file `uniform_stride` fast path), sorts (with `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`), applies Option 1A GH Archive pseudonymization, writes canonical **Parquet v2 + ZSTD (level 3)** outputs, and verifies physical order, schema, and canonical block-SHA-256 row digests (no `pyarrow` runtime dependency).
 - **Tiered distribution & local `.env` reuse**:
-  - Tiers **D** and **B** (`release_asset`, 22 Parquet files totaling `2.38 GiB`, max single file `794.4 MB` `< 2 GiB` GitHub Release hard limit) are exported as GitHub Release assets alongside pinned SHA-256 digests and manifests.
+  - Tiers **D** and **B** (`release_asset`, 24 Parquet files totaling `4.16 GiB`, max single file `988.5 MiB` `< 2 GiB` GitHub Release hard limit) are exported as GitHub Release assets alongside pinned SHA-256 digests and manifests.
   - Tier **C** (`rebuild_only`) is not uploaded to GitHub Releases; configure `.env` (`LTSEQ_DATASETS_SKIP_BUILD_TIERS=C`, `LTSEQ_DATASETS_VERIFY_MODE=sha256`, optional `LTSEQ_DATASETS_LOCAL_FILE_*`) to skip rebuilding and reuse verified local files.
 - **Onboarded public datasets (all `public_real`, anonymous HTTPS, no NonCommercial restrictions)**:
   1. **`nyc_tlc_yellow_2023`** — Jan 2023 (`3,066,766` rows, Tier D `release_asset`)
@@ -22,8 +22,8 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
      - Manifest digest: `3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade`
   5. **`wikimedia_pageviews_2024_01_6h`** — `2024-01-15 12:00–17:59 UTC` (`48,928,827` rows, **CC0 1.0**, Tier B `large` `release_asset`: `425.8 MB` / `352.3 MB`)
      - Manifest digest: `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5`
-  6. **`nyc_tlc_fhvhv_2025_h1`** — H1 2025 (`120,995,191` rows, uniform 25-col era #4, Tier D `small` `release_asset`, Tier C `large` **`rebuild_only`**: `3.10 GB` / `2.91 GB`)
-     - Manifest digest: `47fc51133297fb2289c7ccdd928a6fc1d31827968019cdb1f11a39f895bc7561`
+  6. **`nyc_tlc_fhvhv_2025_h1`** — H1 2025 (`120,995,191` rows, uniform 25-col era #4, Tier D `small` `release_asset`, Tier B `medium` `35M`-row `release_asset`: `1,036.5 MB` / `872.5 MB`, Tier C `large` **`rebuild_only`**: `3.10 GB` / `2.91 GB`)
+     - Manifest digest: `0981901ce59213d5f487378a52977e145493037c3c948c6d221ae0d71173f185`
 - **Removed sources**: ClickBench `hits` removed due to `CC BY-NC-SA 4.0` (NonCommercial) conflict.
 - **Survey added**: [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) covering all 327 NYC TLC files (`2020-01`..`2026-10`, 42.14 GB, 1.85B rows) and schema breaks.
 
