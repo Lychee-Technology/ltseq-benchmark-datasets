@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import duckdb
+import pytest
 
 from ltseq_datasets import (
     OrderingSpec,
@@ -317,8 +319,6 @@ def _reference_row_digests(path: Path, batch_size: int) -> tuple[str, str]:
 
 
 def test_streaming_row_digests_match_reference_across_block_boundaries(tmp_path: Path) -> None:
-    import pytest
-
     layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
     cases = [
         (
@@ -364,8 +364,21 @@ def test_streaming_row_digests_match_reference_across_block_boundaries(tmp_path:
         compute_row_multiset_digest(p_one, batch_size=0)
 
 
-def test_row_digests_and_full_verify_succeed_under_tight_memory_limit(tmp_path: Path) -> None:
+def test_row_digests_and_full_verify_succeed_under_tight_memory_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from ltseq_datasets import VariantSpec, verify_variant_file
+
+    # Pin DuckDB threads so the 200 MB limit test is deterministic on 12+ core hosts.
+    real_connect = duckdb.connect
+
+    def _connect_4_threads(*args: Any, **kwargs: Any) -> duckdb.DuckDBPyConnection:
+        cfg = dict(kwargs.get("config") or {})
+        cfg.setdefault("threads", "4")
+        kwargs["config"] = cfg
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(duckdb, "connect", _connect_4_threads)
 
     layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
     p = tmp_path / "tight_mem_1_5m.parquet"
