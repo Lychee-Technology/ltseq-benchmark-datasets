@@ -32,9 +32,9 @@ This repository never commits upstream or prepared dataset files to Git. For Tie
     - `actor_id`, `repo_id`, `org_id` → salted `DENSE_RANK()` surrogate `INT64` values (preserving exact `NULL` positions on `org_id`)
     - `actor_login` → `actor_<sha256_prefix12>`
     - `org_login` → `NULL` if null, else `org_<sha256_prefix12>`
-    - `repo_name` → `owner_<sha256_prefix10>/repo_<sha256_prefix12>` (preserves shared-owner prefix structure)
+    - `repo_name` → `owner_<sha256_prefix12>/repo_<sha256_prefix12>` (preserves shared-owner prefix structure)
   - Non-PII event metadata (`event_type`, `public`, and real `created_at`) is preserved verbatim; shifting `created_at` deterministically adds no security when the source window is public.
-  - **Takedown / Privacy Contact**: Released Parquet assets contain zero raw usernames, organization names, repository names, GitHub IDs, or payload text. Because the upstream archive and salt are public (strong pseudonymization, reproducible verification), anyone requesting removal of a derived release asset may open an issue in [`Lychee-Technology/ltseq-benchmark-datasets`](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues).
+  - **Takedown / Privacy Contact**: Released Parquet assets contain zero raw usernames, organization names, repository names, GitHub IDs, or payload text. This is deterministic pseudonymization to scrub direct identifiers while preserving reproducible verification; because the upstream archive, row order (`id`), and salt are public, records remain linkable back to the public upstream archive. Anyone requesting removal of a derived release asset may open an issue in [`Lychee-Technology/ltseq-benchmark-datasets`](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues).
 - **Redistribution Policy**: `redistribution_allowed: true` (pseudonymized metadata-only derivative, Tier D `release_asset`).
 
 ### 3. Wikimedia Pageviews (`wikimedia_pageviews_2024_01`, `wikimedia_pageviews_2024_01_6h`)

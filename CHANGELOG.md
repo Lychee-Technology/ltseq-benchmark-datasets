@@ -5,7 +5,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 ## v0.1.0 (Initial Tiered Snapshot)
 
 - **Status**: Manifests and tooling delivered in PR #2; Git tag `v0.1.0` to be created on `main` after merge.
-- **Snapshot digest**: `97076a38d250b17d599b459d32770e488d74842da7d849975bb75be747496f8f`
+- **Snapshot digest**: `79668330e9821b9d16f4e3e90c3ac1b9736e229c47815b02838cf6c2c32580a1`
 - **Catalog tooling**: `ltseq-benchmark-datasets` `0.1.0` (Python `3.13.18`, **DuckDB `2.0.1`** — sole runtime dependency).
 - **Backend**: Pure **DuckDB `2.0.1`** parses, samples (zero-sort per-file `uniform_stride` fast path), sorts (with `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`), applies Option 1A GH Archive pseudonymization, writes canonical **Parquet v2 + ZSTD (level 3)** outputs, and verifies physical order, schema, and canonical block-SHA-256 row digests (no `pyarrow` runtime dependency).
 - **Tiered distribution & local `.env` reuse**:
@@ -15,7 +15,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
   1. **`nyc_tlc_yellow_2023`** — Jan 2023 (`3,066,766` rows, Tier D `release_asset`)
      - Manifest digest: `b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786`
   2. **`gh_archive_2024_01`** — `2024-01-15 12:00–15:59 UTC` (`1,093,939` rows, Tier D `release_asset`, **Option 1A pseudonymized**, real `created_at` preserved)
-     - Manifest digest: `af71b1a04b892a73c185aad8a3c559e384af41323b2f36219a1447ff83ec28ee`
+     - Manifest digest: `51f51517d5187005504851fbfd4159dd9e59e1b4c024cb3d82324f189bc96258`
   3. **`wikimedia_pageviews_2024_01`** — `2024-01-15 12:00 UTC` (`7,753,171` rows, Tier D `release_asset`, **CC0 1.0**)
      - Manifest digest: `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0`
   4. **`nyc_tlc_yellow_2025`** — Full year 2025 (`48,722,602` rows, uniform 20-col era #4, Tier B `large` `release_asset`: `794.4 MB` / `686.8 MB`)
@@ -23,7 +23,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
   5. **`wikimedia_pageviews_2024_01_6h`** — `2024-01-15 12:00–17:59 UTC` (`48,928,827` rows, **CC0 1.0**, Tier B `large` `release_asset`: `425.8 MB` / `352.3 MB`)
      - Manifest digest: `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5`
   6. **`nyc_tlc_fhvhv_2025_h1`** — H1 2025 (`120,995,191` rows, uniform 25-col era #4, Tier D `small` `release_asset`, Tier B `medium` `35M`-row `release_asset`: `1,036.5 MB` / `872.5 MB`, Tier C `large` **`rebuild_only`**: `3.10 GB` / `2.91 GB`)
-     - Manifest digest: `0981901ce59213d5f487378a52977e145493037c3c948c6d221ae0d71173f185`
+     - Manifest digest: `65bd4482aa33d41510d8b47a4a32f0b88d697e714b738fb4975e36fd10d5a45a`
 - **Removed sources**: ClickBench `hits` removed due to `CC BY-NC-SA 4.0` (NonCommercial) conflict.
 - **Survey added**: [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) covering all 327 NYC TLC files (`2020-01`..`2026-10`, 42.14 GB, 1.85B rows) and schema breaks.
 

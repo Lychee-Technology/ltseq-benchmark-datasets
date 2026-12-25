@@ -7,13 +7,14 @@
 | Profile | Strategy | Formula | Rows |
 |---|---|---|---|
 | `small` | `uniform_stride` | `idx[i] = (i * total_rows) // target_rows` for `i in range(100_000)` | `100,000` |
+| `medium` | `uniform_stride` | `idx[i] = (i * total_rows) // target_rows` for `i in range(35_000_000)` (`nyc_tlc_fhvhv_2025_h1`, Tier B `release_asset`) | `35,000,000` |
 | `large` | `full` | All rows in source order | Full source row count |
 
 ### Why `uniform_stride` Instead of First-100k Prefix
 
 In `nyc_tlc_yellow_2023` (`yellow_tripdata_2023-01.parquet`), **all `71,743` NULL rows** in `passenger_count`, `RatecodeID`, `store_and_fwd_flag`, `congestion_surcharge`, and `airport_fee` appear at the end of the file (indices `2,995,023..3,066,765`). A first-100k prefix has `0` NULL rows and covers only early January; `uniform_stride` spans the entire month and preserves the exact proportional NULL rate (`2,339` NULL rows, **2.339%**).
 
-Without anonymization, `prepare.py` pushes the `uniform_stride` filter into each source file independently (using prefix row-count offsets) and passes `full` + `source` straight through `UNION ALL` under `preserve_insertion_order=true`. That avoids global full-table sorts (reducing `nyc_tlc_fhvhv_2025_h1/small` materialization from `548.7s` to `9.6s`) while producing bit-identical outputs.
+Without anonymization, `prepare.py` pushes the `uniform_stride` filter (when `target_rows < total_rows`) into each source file independently using prefix row-count offsets, avoiding a global full-table sort over all columns just to select the stride subset (reducing `nyc_tlc_fhvhv_2025_h1/small` materialization from `548.7s` to `9.6s`). All variants — including `full` + `source` — flow through `_union_tagged_sql` and a final `ORDER BY` tie-breaker so DuckDB emits standard 2,048-row DataChunks, preserving exact `row_group_size` boundaries and thread-count-independent output bytes.
 
 ## 2. Ordering, Tie-Breaking & Null Handling
 
@@ -35,7 +36,7 @@ Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`,
 
 - `format`: `parquet`, `PARQUET_VERSION V2` (`version`: `"2.6"`, `data_page_version`: `"2.0"`)
 - `compression`: `"zstd"`, `compression_level`: `3`
-- `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for Tier D `large`, `131,072` for Tier B/C `large`
+- `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`
 - Verified deterministic across thread counts (`threads=1/4/8`).
 
 ## 4. Original vs Ordered Run-Length & Tier Sizing (`v0.1.0`)
@@ -46,10 +47,10 @@ Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`,
 | `nyc_tlc_yellow_2023` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 1,831,864 | 220 | 220 | 454.545 | 5,225 | 0.0022000 |
 | `nyc_tlc_yellow_2023` | `PULocationID` | `large` | D / `release_asset` | `original` | 3,066,766 | 47 | 51,088,609 | 257 | 2,860,674 | 1.072 | 18 | 0.9327983 |
 | `nyc_tlc_yellow_2023` | `PULocationID` | `large` | D / `release_asset` | `ordered` | 3,066,766 | 47 | 41,164,103 | 257 | 257 | 11,932.942 | 160,030 | 0.0000838 |
-| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 2,427,980 | 41,430 | 96,493 | 1.036 | 8 | 0.9649300 |
-| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 2,298,362 | 41,430 | 41,430 | 2.414 | 12,065 | 0.4143000 |
-| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `original` | 1,093,939 | 17 | 21,163,667 | 192,107 | 1,042,794 | 1.049 | 33 | 0.9532469 |
-| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `ordered` | 1,093,939 | 17 | 16,344,927 | 192,107 | 192,107 | 5.694 | 132,721 | 0.1756103 |
+| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 2,481,784 | 41,430 | 96,493 | 1.036 | 8 | 0.9649300 |
+| `gh_archive_2024_01` | `actor_id` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 2,349,041 | 41,430 | 41,430 | 2.414 | 12,065 | 0.4143000 |
+| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `original` | 1,093,939 | 17 | 21,613,778 | 192,107 | 1,042,794 | 1.049 | 33 | 0.9532469 |
+| `gh_archive_2024_01` | `actor_id` | `large` | D / `release_asset` | `ordered` | 1,093,939 | 17 | 16,667,261 | 192,107 | 192,107 | 5.694 | 132,721 | 0.1756103 |
 | `wikimedia_pageviews_2024_01` | `count_views` | `small` | D / `release_asset` | `original` | 100,000 | 7 | 1,235,107 | 217 | 60,167 | 1.662 | 40 | 0.6016700 |
 | `wikimedia_pageviews_2024_01` | `count_views` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 1,322,053 | 217 | 217 | 460.829 | 59,029 | 0.0021700 |
 | `wikimedia_pageviews_2024_01` | `count_views` | `large` | D / `release_asset` | `original` | 7,753,171 | 119 | 68,370,815 | 1,227 | 4,602,882 | 1.684 | 405 | 0.5936773 |
@@ -66,10 +67,10 @@ Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`,
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `small` | D / `release_asset` | `ordered` | 100,000 | 7 | 4,451,551 | 257 | 257 | 389.105 | 1,941 | 0.0025700 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `medium` | B / `release_asset` | `original` | 35,000,000 | 268 | 1,036,534,829 | 263 | 34,699,921 | 1.009 | 7 | 0.9914263 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `medium` | B / `release_asset` | `ordered` | 35,000,000 | 268 | 872,497,066 | 263 | 263 | 133,079.848 | 697,319 | 0.0000075 |
-| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `original` | 120,995,191 | 924 | 3,099,271,919 | 263 | 114,639,509 | 1.055 | 16 | 0.9474716 |
+| `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `original` | 120,995,191 | 924 | 3,099,890,232 | 263 | 114,639,509 | 1.055 | 16 | 0.9474716 |
 | `nyc_tlc_fhvhv_2025_h1` | `PULocationID` | `large` | C / `rebuild_only` | `ordered` | 120,995,191 | 924 | 2,913,995,535 | 263 | 263 | 460,057.760 | 2,410,253 | 0.0000022 |
 
-All 24 `release_asset` files total **`4,466,263,346` bytes (`4.16 GiB`)**, with largest single file **`988.5 MiB`** (comfortably below GitHub Releases' `2 GiB` per-asset limit).
+All 24 `release_asset` files total **`4,467,140,274` bytes (`4.16 GiB`)**, with largest single file **`988.5 MiB`** (comfortably below GitHub Releases' `2 GiB` per-asset limit).
 
 ## 5. Separate Timing Measurement
 
