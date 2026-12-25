@@ -154,6 +154,7 @@ def test_load_config_precedence_cli_over_json_config_over_defaults(tmp_path: Pat
 def test_environment_variables_are_ignored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_home = tmp_path / "home"
     fake_home.mkdir()
+    monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setattr(Path, "home", lambda: fake_home)
 
     env_cfg = tmp_path / "env_config.json"
@@ -218,6 +219,7 @@ def test_config_discovery_ignores_cwd_and_supports_catalog_root_and_home_config(
 ) -> None:
     fake_home = tmp_path / "home"
     fake_home.mkdir()
+    monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setattr(Path, "home", lambda: fake_home)
 
     cwd_dir = tmp_path / "cwd"
@@ -256,3 +258,59 @@ def test_config_discovery_ignores_cwd_and_supports_catalog_root_and_home_config(
     # Missing explicit config_file raises ManifestError.
     with pytest.raises(ManifestError):
         load_config(config_file=tmp_path / "does_not_exist.json")
+
+
+def test_relative_paths_resolve_from_config_file_dir_while_cli_stays_cwd_relative(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    cfg_dir = tmp_path / "project" / "configs"
+    cfg_dir.mkdir(parents=True)
+    cfg_path = cfg_dir / DEFAULT_CONFIG_FILENAME
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "cache_dir": "../local_cache",
+                "local_files": {
+                    "nyc_tlc_fhvhv_2025_h1": {
+                        "large": {
+                            "original": "./data/orig.parquet",
+                            "ordered": "/abs/ord.parquet",
+                        }
+                    },
+                    "nyc_tlc_yellow_2023": {
+                        "small": {
+                            "original": "~/yellow/orig.parquet",
+                        }
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    other_cwd = tmp_path / "elsewhere"
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    cfg = load_config(config_file=cfg_path)
+    assert cfg.cache_dir == (cfg_dir / "../local_cache").resolve()
+    assert (
+        cfg.resolve_local_file("nyc_tlc_fhvhv_2025_h1", "large", "original")
+        == (cfg_dir / "./data/orig.parquet").resolve()
+    )
+    assert cfg.resolve_local_file("nyc_tlc_fhvhv_2025_h1", "large", "ordered") == Path(
+        "/abs/ord.parquet"
+    )
+    assert cfg.resolve_local_file("nyc_tlc_yellow_2023", "small", "original") == (
+        fake_home / "yellow" / "orig.parquet"
+    )
+
+    # CLI cache_dir override stays relative to CWD, not the config file directory.
+    cfg_cli = load_config(config_file=cfg_path, cli_overrides={"cache_dir": "rel_cli_cache"})
+    assert cfg_cli.cache_dir == Path("rel_cli_cache")
+    assert not cfg_cli.cache_dir.is_absolute()

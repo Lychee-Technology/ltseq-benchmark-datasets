@@ -60,6 +60,7 @@ from ltseq_datasets.manifest import (
     load_snapshot,
     resolve_manifest,
     validate_catalog,
+    validate_config_against_catalog,
     validate_manifest_invariants,
 )
 from ltseq_datasets.prepare import (
@@ -159,6 +160,7 @@ __all__ = [
     "sha256_file",
     "tool_versions",
     "validate_catalog",
+    "validate_config_against_catalog",
     "validate_manifest_invariants",
     "verify_original_and_ordered_membership",
     "verify_parquet_order",

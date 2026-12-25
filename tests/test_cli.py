@@ -331,3 +331,53 @@ def test_cli_tests_ignore_isolated_home_config(synthetic_catalog, tmp_path: Path
     )
     assert rc == 0
     assert json.loads(capsys.readouterr().out)["status"] == "ok"
+
+
+def test_cli_rejects_unknown_local_files_and_skip_build_datasets(
+    synthetic_catalog, tmp_path: Path, capsys
+) -> None:
+    catalog_root, _, _, _ = synthetic_catalog
+    bad_configs = [
+        (
+            "bad_skip_ds",
+            {"skip_build_datasets": ["fixture_typo"]},
+            "Unknown dataset",
+        ),
+        (
+            "bad_local_ds",
+            {"local_files": {"fixture_typo": {"small": {"original": "a.parquet"}}}},
+            "Unknown dataset",
+        ),
+        (
+            "bad_local_profile",
+            {"local_files": {"fixture_events": {"meduim": {"original": "a.parquet"}}}},
+            "Unknown profile",
+        ),
+        (
+            "bad_local_variant",
+            {"local_files": {"fixture_events": {"small": {"orginal": "a.parquet"}}}},
+            "Unknown variant",
+        ),
+    ]
+    for name, payload, expected_msg in bad_configs:
+        cfg_file = tmp_path / f"{name}.json"
+        cfg_file.write_text(json.dumps(payload), encoding="utf-8")
+        for subcmd in ("materialize", "verify"):
+            rc = main(
+                [
+                    subcmd,
+                    "fixture_events",
+                    "--profile",
+                    "small",
+                    "--config",
+                    str(cfg_file),
+                    "--catalog-root",
+                    str(catalog_root),
+                    "--json",
+                ]
+            )
+            assert rc == 2, (name, subcmd)
+            err = json.loads(capsys.readouterr().out)
+            assert err["reason_code"] == "INVALID_MANIFEST", (name, subcmd, err)
+            assert err["suppress_comparison"] is True
+            assert expected_msg in err["message"], (name, subcmd, err)

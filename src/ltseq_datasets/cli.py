@@ -19,6 +19,7 @@ from ltseq_datasets.manifest import (
     load_snapshot,
     resolve_manifest,
     validate_catalog,
+    validate_config_against_catalog,
 )
 from ltseq_datasets.prepare import prepare_profile, verify_profile
 
@@ -183,6 +184,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 def _cmd_prepare(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
     cfg = _load_cli_config(args, root)
+    validate_config_against_catalog(root, cfg)
     manifest, digest, _ = resolve_manifest(
         root,
         args.snapshot,
@@ -223,6 +225,7 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
 def _cmd_verify(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
     cfg = _load_cli_config(args, root)
+    validate_config_against_catalog(root, cfg)
     manifest, digest, _ = resolve_manifest(
         root,
         args.snapshot,

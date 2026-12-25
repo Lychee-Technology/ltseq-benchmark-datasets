@@ -7,7 +7,10 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ltseq_datasets.config import CatalogConfig
 
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
@@ -1026,6 +1029,95 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
         "snapshot_count": len(summary_snapshots),
         "snapshots": summary_snapshots,
     }
+
+
+def validate_config_against_catalog(catalog_root: Path, config: CatalogConfig) -> None:
+    """Validate ``skip_build_datasets`` and ``local_files`` keys against the catalog manifests."""
+    if not config.local_files and not config.skip_build_datasets:
+        return
+
+    catalog_variants: dict[str, dict[str, set[str]]] = {}
+    for snap_id in list_snapshots(catalog_root):
+        snap_dir = catalog_root / "manifests" / "snapshots" / snap_id
+        index, _ = load_snapshot(snap_dir)
+        for entry in index.datasets:
+            manifest, _, _ = resolve_manifest(
+                catalog_root,
+                snap_id,
+                entry.dataset_id,
+                expected_manifest_digest=entry.manifest_digest,
+            )
+            ds_profiles = catalog_variants.setdefault(manifest.dataset_id.lower(), {})
+            for pname, profile in manifest.profiles.items():
+                ds_profiles.setdefault(pname.lower(), set()).update(
+                    vname.lower() for vname in profile.variants
+                )
+
+    def _details(extra: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if config.config_file_used is not None:
+            out["config_file"] = str(config.config_file_used)
+        out.update(extra)
+        return out
+
+    available_datasets = sorted(catalog_variants)
+    for ds_id in sorted(config.skip_build_datasets):
+        if ds_id not in catalog_variants:
+            raise ManifestError(
+                f"Unknown dataset {ds_id!r} in config 'skip_build_datasets' "
+                f"(available: {available_datasets})",
+                details=_details(
+                    {
+                        "field": "skip_build_datasets",
+                        "dataset_id": ds_id,
+                        "available_datasets": available_datasets,
+                    }
+                ),
+            )
+
+    for ds_id, prof_name, var_name in sorted(config.local_files or {}):
+        if ds_id not in catalog_variants:
+            raise ManifestError(
+                f"Unknown dataset {ds_id!r} in config 'local_files' "
+                f"(available: {available_datasets})",
+                details=_details(
+                    {
+                        "field": "local_files",
+                        "dataset_id": ds_id,
+                        "available_datasets": available_datasets,
+                    }
+                ),
+            )
+        ds_profiles = catalog_variants[ds_id]
+        if prof_name not in ds_profiles:
+            available_profiles = sorted(ds_profiles)
+            raise ManifestError(
+                f"Unknown profile {prof_name!r} for dataset {ds_id!r} in config 'local_files' "
+                f"(available: {available_profiles})",
+                details=_details(
+                    {
+                        "field": f"local_files.{ds_id}",
+                        "dataset_id": ds_id,
+                        "profile": prof_name,
+                        "available_profiles": available_profiles,
+                    }
+                ),
+            )
+        available_variants = sorted(ds_profiles[prof_name])
+        if var_name not in ds_profiles[prof_name]:
+            raise ManifestError(
+                f"Unknown variant {var_name!r} for {ds_id}/{prof_name} in config 'local_files' "
+                f"(available: {available_variants})",
+                details=_details(
+                    {
+                        "field": f"local_files.{ds_id}.{prof_name}",
+                        "dataset_id": ds_id,
+                        "profile": prof_name,
+                        "variant": var_name,
+                        "available_variants": available_variants,
+                    }
+                ),
+            )
 
 
 def build_release_metadata(catalog_root: Path, snapshot_id: str) -> dict[str, Any]:

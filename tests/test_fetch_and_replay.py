@@ -704,3 +704,88 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
         expected_manifest_digest=digest,
     )
     assert replayed_full["verify_mode"] == "full"
+
+
+def test_python_api_rejects_unknown_local_file_overrides(synthetic_catalog, tmp_path: Path) -> None:
+    from ltseq_datasets import (
+        DatasetManifest,
+        ManifestError,
+        load_config,
+        prepare_profile,
+        verify_profile,
+    )
+
+    catalog_root, manifest_dict, digest, _ = synthetic_catalog
+    manifest = DatasetManifest.from_dict(manifest_dict)
+    cache_dir = tmp_path / "cache"
+    built = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=cache_dir,
+        prefer_release=False,
+        expected_manifest_digest=digest,
+    )
+    orig_path = Path(built["variants"]["original"]["path"])
+    ord_path = Path(built["variants"]["ordered"]["path"])
+
+    # materialize(..., config=...) rejects mistyped dataset/profile/variant keys.
+    for name, local_files, match in [
+        (
+            "bad_ds",
+            {"fixture_typo": {"small": {"original": str(orig_path)}}},
+            "Unknown dataset",
+        ),
+        (
+            "bad_prof",
+            {"fixture_events": {"meduim": {"original": str(orig_path)}}},
+            "Unknown profile",
+        ),
+        (
+            "bad_var",
+            {"fixture_events": {"small": {"orginal": str(orig_path)}}},
+            "Unknown variant",
+        ),
+    ]:
+        cfg_file = tmp_path / f"{name}.json"
+        cfg_file.write_text(json.dumps({"local_files": local_files}), encoding="utf-8")
+        cfg = load_config(config_file=cfg_file)
+        with pytest.raises(ManifestError, match=match):
+            materialize(
+                catalog_root,
+                "v0.1.0",
+                "fixture_events",
+                "small",
+                config=cfg,
+                expected_manifest_digest=digest,
+            )
+
+    # prepare_profile and verify_profile reject unknown variant override keys.
+    bad_overrides = {"orginal": orig_path}
+    with pytest.raises(ManifestError, match="Unknown variant override"):
+        prepare_profile(
+            manifest,
+            digest,
+            "small",
+            tmp_path / "empty_cache",
+            local_file_overrides=bad_overrides,
+        )
+    with pytest.raises(ManifestError, match="Unknown variant override"):
+        verify_profile(
+            manifest,
+            digest,
+            "small",
+            tmp_path / "empty_cache",
+            local_file_overrides=bad_overrides,
+        )
+
+    # Case-insensitive valid override keys are accepted.
+    verified = verify_profile(
+        manifest,
+        digest,
+        "small",
+        tmp_path / "empty_cache",
+        local_file_overrides={"ORIGINAL": orig_path, "Ordered": ord_path},
+    )
+    assert verified["status"] == "ok"

@@ -65,11 +65,11 @@ Zero-dependency JSON configuration loader (`src/ltseq_datasets/config.py`). Prec
 
 | JSON Key | Type / Meaning |
 |---|---|
-| `cache_dir` | String or `null`; local cache root outside Git |
+| `cache_dir` | String or `null`; local cache root outside Git (relative paths resolve from the config file's directory; CLI `--cache-dir` resolves from CWD) |
 | `skip_build` | Boolean; globally require local cache/overrides instead of downloading or rebuilding |
 | `skip_build_tiers` | Array of strings (e.g. `["C"]`); tiers to skip building |
-| `skip_build_datasets` | Array of dataset IDs to skip building |
-| `local_files` | Nested object `{dataset_id: {profile: {variant: path}}}` (case-insensitive IDs) |
+| `skip_build_datasets` | Array of dataset IDs to skip building (unknown dataset names fail validation with `INVALID_MANIFEST`) |
+| `local_files` | Nested object `{dataset_id: {profile: {variant: path}}}` (case-insensitive IDs; relative paths resolve from the config file's directory; unknown dataset/profile/variant names fail validation with `INVALID_MANIFEST` before download or rebuild) |
 | `prefer_release` | Boolean; prefer GitHub Release assets for `release_asset` profiles (default `true`) |
 | `verify_mode` | `"full"` (default) or `"sha256"` |
 | `offline` | Boolean; forbid all network requests |

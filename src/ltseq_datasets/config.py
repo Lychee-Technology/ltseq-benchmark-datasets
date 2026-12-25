@@ -1,7 +1,8 @@
 """Zero-dependency JSON configuration loader for ltseq-benchmark-datasets.
 
 Configuration comes strictly from a JSON config file and explicit CLI/API overrides;
-environment variables are ignored.
+environment variables are ignored. Relative paths in a JSON config file resolve
+relative to the config file's parent directory.
 """
 
 from __future__ import annotations
@@ -76,6 +77,13 @@ def _require_str_list(
     return frozenset(items)
 
 
+def _resolve_config_path(raw: str, config_path: Path) -> Path:
+    p = Path(raw).expanduser()
+    if not p.is_absolute():
+        p = (config_path.resolve().parent / p).resolve()
+    return p
+
+
 def _parse_local_files_mapping(value: Any, path: Path) -> dict[tuple[str, str, str], Path]:
     if not isinstance(value, dict):
         raise ManifestError(
@@ -126,12 +134,16 @@ def _parse_local_files_mapping(value: Any, path: Path) -> dict[tuple[str, str, s
                         },
                     )
                 key = (ds_id.strip().lower(), prof_name.strip().lower(), var_name.strip().lower())
-                out[key] = Path(raw_path.strip()).expanduser()
+                out[key] = _resolve_config_path(raw_path.strip(), path)
     return out
 
 
 def parse_config_file(path: Path) -> dict[str, Any]:
-    """Parse and strictly validate a JSON runtime configuration file."""
+    """Parse and strictly validate a JSON runtime configuration file.
+
+    Relative ``cache_dir`` and ``local_files`` paths resolve relative to
+    ``path.resolve().parent``.
+    """
     if not path.is_file():
         raise ManifestError(
             f"Configured JSON config file not found: {path}",
@@ -162,7 +174,9 @@ def parse_config_file(path: Path) -> dict[str, Any]:
     parsed: dict[str, Any] = {}
     if "cache_dir" in data:
         cache_val = _require_optional_non_empty_str(data["cache_dir"], "cache_dir", path)
-        parsed["cache_dir"] = Path(cache_val).expanduser() if cache_val is not None else None
+        parsed["cache_dir"] = (
+            _resolve_config_path(cache_val, path) if cache_val is not None else None
+        )
     if "offline" in data:
         parsed["offline"] = _require_bool_field(data["offline"], "offline", path)
     if "skip_build" in data:
@@ -291,7 +305,9 @@ def load_config(
 ) -> CatalogConfig:
     """Resolve configuration with precedence: CLI > JSON config file > built-in defaults.
 
-    Environment variables are intentionally ignored.
+    Environment variables are intentionally ignored. Relative paths inside a JSON
+    config file resolve relative to the config file's parent directory; CLI
+    ``cache_dir`` overrides stay relative to the current working directory.
     """
     resolved_config_file = _find_config_file(
         config_file, catalog_root, discover_default=discover_default

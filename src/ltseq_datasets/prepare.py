@@ -34,6 +34,7 @@ from ltseq_datasets.manifest import (
     SourceFileSpec,
     VariantSpec,
     resolve_manifest,
+    validate_config_against_catalog,
 )
 from ltseq_datasets.readers import (
     source_select_sql,
@@ -468,6 +469,31 @@ def _check_existing_prepared(
     return verified, missing_paths
 
 
+def _normalize_and_validate_overrides(
+    manifest: DatasetManifest,
+    profile_name: str,
+    profile: ProfileSpec,
+    local_file_overrides: dict[str, Path] | None,
+) -> dict[str, Path]:
+    if not local_file_overrides:
+        return {}
+    normalized = {k.strip().lower(): v for k, v in local_file_overrides.items()}
+    valid_variants = sorted(v.lower() for v in profile.variants)
+    unknown = sorted(set(normalized) - set(valid_variants))
+    if unknown:
+        raise ManifestError(
+            f"Unknown variant override(s) for {manifest.dataset_id}/{profile_name}: {unknown} "
+            f"(available: {valid_variants})",
+            details={
+                "dataset_id": manifest.dataset_id,
+                "profile": profile_name,
+                "unknown_variants": unknown,
+                "available_variants": valid_variants,
+            },
+        )
+    return normalized
+
+
 def verify_profile(
     manifest: DatasetManifest,
     manifest_digest: str,
@@ -485,7 +511,9 @@ def verify_profile(
         )
     profile = _get_profile(manifest, profile_name)
     spill_dir = cache_dir / ".duckdb_spill"
-    overrides = local_file_overrides or {}
+    overrides = _normalize_and_validate_overrides(
+        manifest, profile_name, profile, local_file_overrides
+    )
     t0 = time.perf_counter()
     results: dict[str, VariantVerificationResult] = {}
     for vname, variant in profile.variants.items():
@@ -552,6 +580,9 @@ def prepare_profile(
             details={"skip_build": True, "rebuild_from_source": True},
         )
     profile = _get_profile(manifest, profile_name)
+    overrides = _normalize_and_validate_overrides(
+        manifest, profile_name, profile, local_file_overrides
+    )
     spill_dir = cache_dir / ".duckdb_spill"
     t_total_start = time.perf_counter()
 
@@ -584,7 +615,7 @@ def prepare_profile(
             profile_name,
             profile,
             verify_mode=verify_mode,
-            local_file_overrides=local_file_overrides,
+            local_file_overrides=overrides,
             spill_dir=spill_dir,
             mem_limit=mem_limit,
         )
@@ -807,6 +838,8 @@ def materialize(
     to apply a JSON configuration file; explicit keyword arguments always take precedence
     over ``config``. Environment variables are ignored.
     """
+    if config is not None:
+        validate_config_against_catalog(catalog_root, config)
     manifest, digest, _ = resolve_manifest(
         catalog_root,
         snapshot_id,
