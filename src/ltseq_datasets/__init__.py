@@ -2,7 +2,12 @@
 
 __version__ = "0.1.0"
 
-from ltseq_datasets.config import CatalogConfig, load_config
+from ltseq_datasets.config import (
+    DEFAULT_CONFIG_FILENAME,
+    CatalogConfig,
+    load_config,
+    parse_config_file,
+)
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
@@ -93,6 +98,7 @@ __all__ = [
     "CatalogConfig",
     "ColumnSchema",
     "CorruptedCacheError",
+    "DEFAULT_CONFIG_FILENAME",
     "DatasetCatalogError",
     "DatasetManifest",
     "FetchResult",
@@ -141,6 +147,7 @@ __all__ = [
     "load_snapshot",
     "materialize",
     "materialize_variant_with_duckdb",
+    "parse_config_file",
     "prepare_profile",
     "prepared_variant_path",
     "raw_cache_path",

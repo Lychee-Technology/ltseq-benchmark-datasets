@@ -614,3 +614,93 @@ def test_truncated_download_reported_as_source_unavailable(tmp_path: Path) -> No
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
+    synthetic_catalog, tmp_path: Path
+) -> None:
+    from ltseq_datasets import DEFAULT_CONFIG_FILENAME, load_config
+
+    catalog_root, _, digest, _ = synthetic_catalog
+    # Placing a config file in catalog_root must NOT affect materialize() when config=None.
+    cat_cfg = catalog_root / DEFAULT_CONFIG_FILENAME
+    cat_cfg.write_text(json.dumps({"skip_build_tiers": ["D"], "offline": True}), encoding="utf-8")
+
+    build_cache = tmp_path / "build_cache"
+    built = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=build_cache,
+        prefer_release=False,
+        expected_manifest_digest=digest,
+    )
+    assert built["status"] == "ok"
+    assert built["materialization_mode"] == "rebuilt_from_source"
+
+    # Passing config=load_config(...) explicitly applies JSON config + env overrides.
+    explicit_cfg_path = tmp_path / "api_config.json"
+    explicit_cfg_path.write_text(
+        json.dumps(
+            {
+                "cache_dir": str(tmp_path / "empty_cache"),
+                "skip_build_tiers": ["D"],
+                "verify_mode": "sha256",
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg_missing = load_config(config_file=explicit_cfg_path, environ={})
+    with pytest.raises(CacheMissingOfflineError):
+        materialize(
+            catalog_root,
+            "v0.1.0",
+            "fixture_events",
+            "small",
+            config=cfg_missing,
+            expected_manifest_digest=digest,
+        )
+
+    # Explicit local_files override in JSON config works via config=...
+    explicit_cfg_path.write_text(
+        json.dumps(
+            {
+                "cache_dir": str(tmp_path / "empty_cache"),
+                "skip_build_tiers": ["D"],
+                "verify_mode": "sha256",
+                "local_files": {
+                    "fixture_events": {
+                        "small": {
+                            "original": built["variants"]["original"]["path"],
+                            "ordered": built["variants"]["ordered"]["path"],
+                        }
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg_ov = load_config(config_file=explicit_cfg_path, environ={})
+    replayed = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        config=cfg_ov,
+        expected_manifest_digest=digest,
+    )
+    assert replayed["replayed_from_prepared_cache"] is True
+    assert replayed["verify_mode"] == "sha256"
+
+    # Explicit kwargs override config values (verify_mode=full overrides sha256).
+    replayed_full = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        config=cfg_ov,
+        verify_mode="full",
+        expected_manifest_digest=digest,
+    )
+    assert replayed_full["verify_mode"] == "full"

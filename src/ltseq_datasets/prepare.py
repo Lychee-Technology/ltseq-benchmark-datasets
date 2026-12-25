@@ -15,7 +15,7 @@ from typing import Any
 import duckdb
 
 from ltseq_datasets import __version__
-from ltseq_datasets.config import VALID_VERIFY_MODES
+from ltseq_datasets.config import VALID_VERIFY_MODES, CatalogConfig
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
@@ -795,37 +795,73 @@ def materialize(
     profile_name: str,
     cache_dir: Path | None = None,
     *,
-    offline: bool = False,
-    skip_build: bool = False,
-    prefer_release: bool = True,
+    config: CatalogConfig | None = None,
+    offline: bool | None = None,
+    skip_build: bool | None = None,
+    prefer_release: bool | None = None,
     rebuild_from_source: bool = False,
-    verify_mode: str = "full",
+    verify_mode: str | None = None,
     local_file_overrides: dict[str, Path] | None = None,
     expected_manifest_digest: str | None = None,
     timeout_seconds: float = 120.0,
     mem_limit: str | None = None,
 ) -> dict[str, Any]:
-    """High-level entry point for consumers such as ``Lychee-Technology/ltseq#599``."""
+    """High-level entry point for consumers such as ``Lychee-Technology/ltseq#599``.
+
+    Does not implicitly auto-discover config files on disk. Pass ``config=load_config(...)``
+    to apply a JSON configuration file and environment-variable overrides; explicit keyword
+    arguments always take precedence over ``config``.
+    """
     manifest, digest, _ = resolve_manifest(
         catalog_root,
         snapshot_id,
         dataset_id,
         expected_manifest_digest=expected_manifest_digest,
     )
-    resolved_cache = cache_dir if cache_dir is not None else default_cache_dir()
+    profile = _get_profile(manifest, profile_name)
+    if config is not None:
+        resolved_cache = cache_dir if cache_dir is not None else config.cache_dir
+        resolved_offline = config.offline if offline is None else offline
+        resolved_prefer_release = (
+            config.prefer_release if prefer_release is None else prefer_release
+        )
+        resolved_verify_mode = config.verify_mode if verify_mode is None else verify_mode
+        resolved_mem_limit = config.mem_limit if mem_limit is None else mem_limit
+        if skip_build is not None:
+            resolved_skip_build = skip_build
+        elif rebuild_from_source:
+            resolved_skip_build = False
+        else:
+            resolved_skip_build = config.should_skip_build(manifest.dataset_id, profile.tier)
+        if local_file_overrides is not None:
+            resolved_overrides = local_file_overrides
+        elif rebuild_from_source:
+            resolved_overrides = {}
+        else:
+            resolved_overrides = config.local_file_overrides_for_profile(
+                manifest.dataset_id, profile_name
+            )
+    else:
+        resolved_cache = cache_dir if cache_dir is not None else default_cache_dir()
+        resolved_offline = False if offline is None else offline
+        resolved_prefer_release = True if prefer_release is None else prefer_release
+        resolved_verify_mode = "full" if verify_mode is None else verify_mode
+        resolved_mem_limit = mem_limit
+        resolved_skip_build = False if skip_build is None else skip_build
+        resolved_overrides = local_file_overrides
     return prepare_profile(
         manifest,
         digest,
         profile_name,
         resolved_cache,
-        offline=offline,
-        skip_build=skip_build,
-        prefer_release=prefer_release,
+        offline=resolved_offline,
+        skip_build=resolved_skip_build,
+        prefer_release=resolved_prefer_release,
         rebuild_from_source=rebuild_from_source,
-        verify_mode=verify_mode,
-        local_file_overrides=local_file_overrides,
+        verify_mode=resolved_verify_mode,
+        local_file_overrides=resolved_overrides,
         timeout_seconds=timeout_seconds,
-        mem_limit=mem_limit,
+        mem_limit=resolved_mem_limit,
     )
 
 

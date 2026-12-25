@@ -212,23 +212,23 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
         assert actual_sha == expected_sha
 
 
-def test_cli_rebuild_from_source_overrides_dotenv_skip_and_rejects_cli_conflict(
+def test_cli_rebuild_from_source_overrides_config_skip_and_rejects_cli_conflict(
     synthetic_catalog, tmp_path: Path, capsys
 ) -> None:
     catalog_root, _, digest, _ = synthetic_catalog
     cache_dir = tmp_path / "cli_cache"
-    env_file = tmp_path / "skip.env"
-    env_file.write_text("LTSEQ_DATASETS_SKIP_BUILD_TIERS=D\n", encoding="utf-8")
+    cfg_file = tmp_path / "skip.json"
+    cfg_file.write_text(json.dumps({"skip_build_tiers": ["D"]}), encoding="utf-8")
 
-    # Explicit --rebuild-from-source overrides .env skip setting.
+    # Explicit --rebuild-from-source overrides JSON config skip setting.
     rc_ok = main(
         [
             "materialize",
             "fixture_events",
             "--profile",
             "small",
-            "--env-file",
-            str(env_file),
+            "--config",
+            str(cfg_file),
             "--rebuild-from-source",
             "--cache-dir",
             str(cache_dir),

@@ -70,7 +70,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _load_cli_config(args: argparse.Namespace, root: Path) -> CatalogConfig:
-    env_file = Path(args.env_file) if getattr(args, "env_file", None) else None
+    config_file = Path(args.config) if getattr(args, "config", None) else None
     overrides: dict[str, Any] = {
         "cache_dir": getattr(args, "cache_dir", None),
         "offline": True if getattr(args, "offline", False) else None,
@@ -78,7 +78,7 @@ def _load_cli_config(args: argparse.Namespace, root: Path) -> CatalogConfig:
         "verify_mode": getattr(args, "verify_mode", None),
         "mem_limit": getattr(args, "mem_limit", None),
     }
-    return load_config(catalog_root=root, env_file=env_file, cli_overrides=overrides)
+    return load_config(catalog_root=root, config_file=config_file, cli_overrides=overrides)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -288,7 +288,11 @@ def _add_common_dataset_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--cache-dir", default=None, help="Cache directory outside Git")
     parser.add_argument("--catalog-root", default=None, help="Catalog repository root")
-    parser.add_argument("--env-file", default=None, help="Path to a .env configuration file")
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="Path to a JSON configuration file (overrides default discovery)",
+    )
     parser.add_argument(
         "--expected-manifest-digest",
         default=None,
@@ -410,7 +414,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_exp.add_argument("--out", required=True, help="Output directory for release assets")
     p_exp.add_argument("--cache-dir", default=None, help="Cache directory containing built assets")
-    p_exp.add_argument("--env-file", default=None, help="Path to a .env configuration file")
+    p_exp.add_argument(
+        "--config",
+        default=None,
+        help="Path to a JSON configuration file (overrides default discovery)",
+    )
     p_exp.add_argument(
         "--include-assets",
         action="store_true",

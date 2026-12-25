@@ -26,10 +26,12 @@ cache/
 .cache/
 .duckdb_spill/
 
+# Local runtime config (never commit local overrides)
+ltseq-datasets.config.json
+
 # Secrets & credentials
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *credentials*

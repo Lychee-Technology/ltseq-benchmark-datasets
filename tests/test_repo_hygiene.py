@@ -5,7 +5,12 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from ltseq_datasets import find_catalog_root, validate_catalog
+from ltseq_datasets import (
+    DEFAULT_CONFIG_FILENAME,
+    find_catalog_root,
+    parse_config_file,
+    validate_catalog,
+)
 
 _FORBIDDEN_SUFFIXES = (
     ".parquet",
@@ -53,6 +58,9 @@ def test_no_data_caches_or_credentials_tracked_in_git() -> None:
         lower = rel.lower()
         assert not lower.endswith(_FORBIDDEN_SUFFIXES), f"Forbidden file tracked: {rel}"
         assert "credentials" not in lower, f"Potential credential file tracked: {rel}"
-        assert p.name != ".env" and (not p.name.startswith(".env.") or p.name == ".env.example"), (
-            f"Env file tracked: {rel}"
-        )
+        assert p.name != ".env" and not p.name.startswith(".env."), f"Env file tracked: {rel}"
+        assert p.name != DEFAULT_CONFIG_FILENAME, f"Local config file tracked: {rel}"
+
+    example_cfg = root / "ltseq-datasets.config.example.json"
+    assert example_cfg.is_file(), "Missing ltseq-datasets.config.example.json"
+    parse_config_file(example_cfg)
