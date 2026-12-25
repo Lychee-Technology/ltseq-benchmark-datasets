@@ -65,9 +65,10 @@ def _connect_duckdb(
     *,
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
+    database: Path | str = ":memory:",
 ) -> duckdb.DuckDBPyConnection:
     """Open a DuckDB connection configured for deterministic Parquet writes and disk spilling."""
-    return open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
+    return open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit, database=database)
 
 
 def _parquet_copy_options(layout: PhysicalLayoutSpec, row_group_size: int) -> str:
@@ -87,13 +88,13 @@ def _parquet_copy_options(layout: PhysicalLayoutSpec, row_group_size: int) -> st
     return ", ".join(opts)
 
 
-def _union_tagged_sql(
+def _tagged_source_queries(
     source_queries: Sequence[str],
     columns: Sequence[str],
-) -> str:
-    """Build a DuckDB ``UNION ALL`` query tagging every row with source file/row indices."""
+) -> list[str]:
+    """Return per-file SQL queries tagging every row with source file/row indices."""
     col_list = ", ".join(sql_quote_ident(c) for c in columns)
-    parts = [
+    return [
         (
             f"SELECT {col_list}, "
             f"CAST({file_idx} AS INTEGER) AS {_TIE_FILE_COL}, "
@@ -102,7 +103,34 @@ def _union_tagged_sql(
         )
         for file_idx, query in enumerate(source_queries)
     ]
-    return " UNION ALL ".join(parts)
+
+
+def _union_tagged_sql(
+    source_queries: Sequence[str],
+    columns: Sequence[str],
+) -> str:
+    """Build a DuckDB ``UNION ALL`` query tagging every row with source file/row indices."""
+    return " UNION ALL ".join(_tagged_source_queries(source_queries, columns))
+
+
+def _stage_queries_sequentially(
+    con: duckdb.DuckDBPyConnection,
+    part_queries: Sequence[str],
+    columns: Sequence[str],
+    table_name: str = "_ltseq_ds_staged",
+) -> str:
+    """Materialize tagged per-file queries into a staging table one file at a time.
+
+    Avoids running N concurrent ``row_number() OVER ()`` window operators across an
+    N-way ``UNION ALL`` in RAM before the final ``ORDER BY`` can spill to disk.
+    """
+    col_list = ", ".join(sql_quote_ident(c) for c in columns)
+    for idx, query in enumerate(part_queries):
+        if idx == 0:
+            con.execute(f"CREATE OR REPLACE TABLE {table_name} AS {query}")
+        else:
+            con.execute(f"INSERT INTO {table_name} {query}")
+    return f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL} FROM {table_name}"
 
 
 def _apply_anonymization_sql(
@@ -208,11 +236,26 @@ def _build_variant_sql(
                             f") AS _pick USING ({_TIE_ROW_COL})"
                         )
                 offset += count
-            selected_sql = " UNION ALL ".join(slice_parts)
+            if len(slice_parts) > 1:
+                selected_sql = _stage_queries_sequentially(con, slice_parts, columns)
+            elif len(slice_parts) == 1:
+                selected_sql = slice_parts[0]
+            else:
+                selected_sql = " UNION ALL ".join(slice_parts)
         else:
-            selected_sql = _union_tagged_sql(source_queries, columns)
+            if len(source_queries) > 1:
+                selected_sql = _stage_queries_sequentially(
+                    con, _tagged_source_queries(source_queries, columns), columns
+                )
+            else:
+                selected_sql = _union_tagged_sql(source_queries, columns)
     else:
-        base_sql = _union_tagged_sql(source_queries, columns)
+        if len(source_queries) > 1:
+            base_sql = _stage_queries_sequentially(
+                con, _tagged_source_queries(source_queries, columns), columns
+            )
+        else:
+            base_sql = _union_tagged_sql(source_queries, columns)
         if anonymization is not None:
             base_sql = _apply_anonymization_sql(base_sql, columns, anonymization)
 
@@ -273,7 +316,16 @@ def materialize_variant_with_duckdb(
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(f"{dest.name}.part.{os.getpid()}")
-    con = _connect_duckdb(spill_dir=spill_dir, mem_limit=mem_limit)
+    work_db_path: Path | None = None
+    if len(sources_and_paths) > 1:
+        work_dir = spill_dir if spill_dir is not None else dest.parent
+        work_dir.mkdir(parents=True, exist_ok=True)
+        work_db_path = work_dir / f".materialize.{dest.name}.{os.getpid()}.duckdb"
+    con = _connect_duckdb(
+        spill_dir=spill_dir,
+        mem_limit=mem_limit,
+        database=work_db_path if work_db_path is not None else ":memory:",
+    )
     try:
         source_queries = [source_select_sql(src, path) for src, path in sources_and_paths]
         for (src, _), query in zip(sources_and_paths, source_queries, strict=True):
@@ -308,6 +360,14 @@ def materialize_variant_with_duckdb(
         raise
     finally:
         con.close()
+        if work_db_path is not None:
+            for leftover in (
+                work_db_path,
+                Path(f"{work_db_path}.wal"),
+                Path(f"{work_db_path}.tmp"),
+            ):
+                with contextlib.suppress(OSError):
+                    leftover.unlink(missing_ok=True)
 
 
 def default_cache_dir() -> Path:

@@ -424,3 +424,97 @@ def test_row_digests_and_full_verify_succeed_under_tight_memory_limit(
     )
     assert res.row_order_digest == exp_order
     assert res.row_multiset_digest == exp_multiset
+
+
+def test_multifile_materialize_stages_sequentially_under_tight_memory_and_cleans_temp_db(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_connect = duckdb.connect
+
+    def _connect_4_threads(*args: Any, **kwargs: Any) -> duckdb.DuckDBPyConnection:
+        cfg = dict(kwargs.get("config") or {})
+        cfg.setdefault("threads", "4")
+        kwargs["config"] = cfg
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(duckdb, "connect", _connect_4_threads)
+
+    layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
+    sources_and_paths: list[tuple[SourceFileSpec, Path]] = []
+    for idx in range(12):
+        src_path = tmp_path / f"part_{idx:02d}.parquet"
+        offset = idx * 25_000
+        write_parquet_from_sql(
+            f"SELECT ((i + {offset}) % 257)::BIGINT AS k, "
+            f"'row_' || CAST(i + {offset} AS VARCHAR) AS s "
+            "FROM range(25000) t(i)",
+            src_path,
+            layout,
+            row_group_size=10_000,
+        )
+        src_sha, src_size = sha256_file(src_path)
+        sources_and_paths.append(
+            (
+                SourceFileSpec(
+                    f"p{idx:02d}",
+                    src_path.name,
+                    f"http://127.0.0.1/{src_path.name}",
+                    "r1",
+                    src_size,
+                    src_sha,
+                    "parquet",
+                ),
+                src_path,
+            )
+        )
+
+    sel = SelectionSpec("full", None, "all rows")
+    spill_dir = tmp_path / "spill"
+    out_dir = tmp_path / "out"
+    orig_path = out_dir / "orig.parquet"
+    ord_path = out_dir / "ord.parquet"
+    rg_size = 65_536
+
+    materialize_variant_with_duckdb(
+        sources_and_paths,
+        sel,
+        OrderingSpec("source", (), "nulls_last", "source_file_index_asc,source_row_index_asc"),
+        layout,
+        rg_size,
+        orig_path,
+        spill_dir=spill_dir,
+        mem_limit="200MB",
+    )
+    materialize_variant_with_duckdb(
+        sources_and_paths,
+        sel,
+        OrderingSpec(
+            "sorted",
+            (SortKeySpec("k", "asc"),),
+            "nulls_last",
+            "source_file_index_asc,source_row_index_asc",
+        ),
+        layout,
+        rg_size,
+        ord_path,
+        spill_dir=spill_dir,
+        mem_limit="200MB",
+    )
+
+    orig_rows, _, _, _ = read_parquet_metadata(orig_path)
+    ord_rows, _, _, _ = read_parquet_metadata(ord_path)
+    assert orig_rows == 300_000
+    assert ord_rows == 300_000
+    assert _row_group_sizes(orig_path) == [65_536, 65_536, 65_536, 65_536, 37_856]
+    assert _row_group_sizes(ord_path) == [65_536, 65_536, 65_536, 65_536, 37_856]
+    assert compute_row_multiset_digest(
+        orig_path, spill_dir=spill_dir, mem_limit="200MB"
+    ) == compute_row_multiset_digest(ord_path, spill_dir=spill_dir, mem_limit="200MB")
+    assert (
+        verify_parquet_order(
+            ord_path, [SortKeySpec("k", "asc")], spill_dir=spill_dir, mem_limit="200MB"
+        ).passed
+        is True
+    )
+    assert list(spill_dir.glob("*.duckdb*")) == []
+    assert list(out_dir.glob("*.duckdb*")) == []

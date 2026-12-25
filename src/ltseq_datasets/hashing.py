@@ -38,6 +38,7 @@ def open_duckdb_spill_con(
     *,
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
+    database: Path | str = ":memory:",
 ) -> duckdb.DuckDBPyConnection:
     """Open a DuckDB connection configured for deterministic ordering and disk spilling."""
     config: dict[str, str] = {"preserve_insertion_order": "true"}
@@ -51,7 +52,7 @@ def open_duckdb_spill_con(
         if ceiling is not None:
             limit_mb = max(1, int(ceiling * 0.6 / (1024**2)))
             config["memory_limit"] = f"{limit_mb}MB"
-    return duckdb.connect(config=config)
+    return duckdb.connect(str(database), config=config)
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
