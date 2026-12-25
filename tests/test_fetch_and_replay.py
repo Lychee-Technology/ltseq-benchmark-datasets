@@ -549,3 +549,68 @@ def test_duckdb_version_mismatch_fails_fast_before_rebuild(
         )
     assert exc_info.value.reason_code == ReasonCode.OUTPUT_DIGEST_MISMATCH
     assert not (cache_dir / "raw").exists()
+
+
+def test_truncated_download_reported_as_source_unavailable(tmp_path: Path) -> None:
+    import http.server
+    import threading
+
+    from ltseq_datasets import (
+        BoundaryStats,
+        OrderingSpec,
+        VariantSpec,
+        fetch_release_asset,
+    )
+
+    payload = b"x" * 1000
+
+    class _TruncatedHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Length", "5000")
+            self.end_headers()
+            self.wfile.write(payload)
+            self.wfile.flush()
+            self.close_connection = True
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _TruncatedHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{port}/truncated.parquet"
+        src = SourceFileSpec("trunc", "truncated.parquet", url, "r1", 5000, "a" * 64, "parquet")
+        cache_dir = tmp_path / "cache"
+        with pytest.raises(SourceUnavailableError) as src_exc:
+            fetch_source(src, cache_dir, offline=False, timeout_seconds=5.0)
+        assert src_exc.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
+        target = raw_cache_path(cache_dir, src)
+        assert not target.exists()
+        assert list(target.parent.glob("*.part.*")) == []
+
+        variant = VariantSpec(
+            name="original",
+            filename="truncated.parquet",
+            ordering=OrderingSpec("source", (), "nulls_last", "tie"),
+            row_count=1,
+            row_groups=1,
+            size_bytes=5000,
+            file_sha256="a" * 64,
+            row_order_digest="b" * 64,
+            row_multiset_digest="c" * 64,
+            boundary_stats=BoundaryStats("k", 1, 1, 0, 1, 1.0, 1, 1.0),
+            release_asset_url=url,
+        )
+        dest = tmp_path / "rel" / "truncated.parquet"
+        with pytest.raises(SourceUnavailableError) as rel_exc:
+            fetch_release_asset(variant, dest, offline=False, timeout_seconds=5.0)
+        assert rel_exc.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
+        assert not dest.exists()
+        assert list(dest.parent.glob("*.part.*")) == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

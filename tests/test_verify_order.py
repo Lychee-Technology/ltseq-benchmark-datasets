@@ -152,3 +152,41 @@ def test_nan_ordering_matches_duckdb_sort(tmp_path: Path) -> None:
         assert verify_parquet_order(bad_desc, [SortKeySpec("x", "desc")]).passed is False
     finally:
         con.close()
+
+
+def test_verify_variant_file_checks_boundary_stats(synthetic_catalog, tmp_path: Path) -> None:
+    import dataclasses
+
+    import pytest
+
+    from ltseq_datasets import (
+        CorruptedCacheError,
+        DatasetManifest,
+        VerificationError,
+        materialize,
+        verify_variant_file,
+    )
+
+    catalog_root, manifest_dict, digest, _ = synthetic_catalog
+    cache_dir = tmp_path / "cache"
+    rep = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=cache_dir,
+        rebuild_from_source=True,
+        expected_manifest_digest=digest,
+    )
+    manifest = DatasetManifest.from_dict(manifest_dict)
+    orig_variant = manifest.profiles["small"].variants["original"]
+    orig_path = Path(rep["variants"]["original"]["path"])
+
+    bad_stats = dataclasses.replace(orig_variant.boundary_stats, run_count=9999)
+    bad_variant = dataclasses.replace(orig_variant, boundary_stats=bad_stats)
+
+    with pytest.raises(VerificationError, match="boundary_stats mismatch"):
+        verify_variant_file(orig_path, bad_variant, manifest.schema, is_cached_replay=False)
+
+    with pytest.raises(CorruptedCacheError, match="boundary_stats mismatch"):
+        verify_variant_file(orig_path, bad_variant, manifest.schema, is_cached_replay=True)

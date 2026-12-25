@@ -513,6 +513,16 @@ def verify_variant_file(
     boundary_stats = compute_boundary_stats(
         path, variant.boundary_stats.key_column, spill_dir=spill_dir, mem_limit=mem_limit
     )
+    if boundary_stats != variant.boundary_stats:
+        raise mismatch_cls(
+            f"boundary_stats mismatch for variant {variant.name!r}: "
+            f"expected {variant.boundary_stats.to_dict()}, got {boundary_stats.to_dict()}",
+            details={
+                "variant": variant.name,
+                "expected_boundary_stats": variant.boundary_stats.to_dict(),
+                "actual_boundary_stats": boundary_stats.to_dict(),
+            },
+        )
     return VariantVerificationResult(
         variant=variant.name,
         path=path,

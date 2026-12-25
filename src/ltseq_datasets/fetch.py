@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import os
 import time
 import urllib.error
@@ -78,6 +79,68 @@ class ReleaseFetchResult:
         }
 
 
+def _parse_content_length(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        parsed = int(value.strip())
+    except ValueError:
+        return None
+    return parsed if parsed >= 0 else None
+
+
+def _stream_url_to_part(
+    url: str,
+    part: Path,
+    *,
+    timeout_seconds: float,
+    unavailable_message_prefix: str,
+    context_details: dict[str, Any],
+) -> tuple[str, int, float]:
+    """Stream an HTTPS/HTTP resource into ``part``, hashing bytes and checking ``Content-Length``."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    hasher = hashlib.sha256()
+    received = 0
+    declared_length: int | None = None
+    t_start = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
+            declared_length = _parse_content_length(resp.headers.get("Content-Length"))
+            while True:
+                chunk = resp.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                out.write(chunk)
+                hasher.update(chunk)
+                received += len(chunk)
+    except (
+        urllib.error.HTTPError,
+        urllib.error.URLError,
+        http.client.HTTPException,
+        TimeoutError,
+        OSError,
+    ) as exc:
+        _unlink_quietly(part)
+        raise SourceUnavailableError(
+            f"{unavailable_message_prefix}: {exc}",
+            details={**context_details, "error": str(exc)},
+        ) from exc
+    fetch_seconds = time.perf_counter() - t_start
+
+    if declared_length is not None and received < declared_length:
+        _unlink_quietly(part)
+        raise SourceUnavailableError(
+            f"{unavailable_message_prefix}: truncated response "
+            f"(received {received} of {declared_length} bytes)",
+            details={
+                **context_details,
+                "declared_content_length": declared_length,
+                "received_bytes": received,
+            },
+        )
+    return hasher.hexdigest(), received, fetch_seconds
+
+
 def fetch_release_asset(
     variant: VariantSpec,
     dest: Path,
@@ -105,32 +168,16 @@ def fetch_release_asset(
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(f"{dest.name}.part.{os.getpid()}")
 
-    req = urllib.request.Request(variant.release_asset_url, headers={"User-Agent": USER_AGENT})
-    hasher = hashlib.sha256()
-    received = 0
-    t_start = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
-            while True:
-                chunk = resp.read(_CHUNK_SIZE)
-                if not chunk:
-                    break
-                out.write(chunk)
-                hasher.update(chunk)
-                received += len(chunk)
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
-        _unlink_quietly(part)
-        raise SourceUnavailableError(
-            f"Release asset unavailable for {variant.name!r} at {variant.release_asset_url}: {exc}",
-            details={
-                "variant": variant.name,
-                "url": variant.release_asset_url,
-                "error": str(exc),
-            },
-        ) from exc
-    fetch_seconds = time.perf_counter() - t_start
+    actual_sha, received, fetch_seconds = _stream_url_to_part(
+        variant.release_asset_url,
+        part,
+        timeout_seconds=timeout_seconds,
+        unavailable_message_prefix=(
+            f"Release asset unavailable for {variant.name!r} at {variant.release_asset_url}"
+        ),
+        context_details={"variant": variant.name, "url": variant.release_asset_url},
+    )
 
-    actual_sha = hasher.hexdigest()
     if received != variant.size_bytes or actual_sha != variant.file_sha256:
         _unlink_quietly(part)
         raise UpstreamBytesChangedError(
@@ -220,32 +267,14 @@ def fetch_source(
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(f"{target.name}.part.{os.getpid()}")
 
-    req = urllib.request.Request(source.url, headers={"User-Agent": USER_AGENT})
-    hasher = hashlib.sha256()
-    received = 0
-    t_fetch_start = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
-            while True:
-                chunk = resp.read(_CHUNK_SIZE)
-                if not chunk:
-                    break
-                out.write(chunk)
-                hasher.update(chunk)
-                received += len(chunk)
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
-        _unlink_quietly(part)
-        raise SourceUnavailableError(
-            f"Source {source.source_id!r} unavailable at {source.url}: {exc}",
-            details={
-                "source_id": source.source_id,
-                "url": source.url,
-                "error": str(exc),
-            },
-        ) from exc
-    fetch_seconds = time.perf_counter() - t_fetch_start
+    actual_sha, received, fetch_seconds = _stream_url_to_part(
+        source.url,
+        part,
+        timeout_seconds=timeout_seconds,
+        unavailable_message_prefix=f"Source {source.source_id!r} unavailable at {source.url}",
+        context_details={"source_id": source.source_id, "url": source.url},
+    )
 
-    actual_sha = hasher.hexdigest()
     if received != source.size_bytes or actual_sha != source.sha256:
         _unlink_quietly(part)
         raise UpstreamBytesChangedError(

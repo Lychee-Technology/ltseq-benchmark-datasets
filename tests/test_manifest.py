@@ -205,3 +205,18 @@ def test_manifest_validates_release_asset_limit_distribution_and_anonymization(
     (snap_dir / "snapshot.json").write_text(json.dumps(snap_index), encoding="utf-8")
     with pytest.raises(ManifestError, match="Duplicate release asset filename"):
         validate_catalog(catalog_root)
+
+
+def test_manifest_rejects_unknown_keys(synthetic_catalog) -> None:
+    _, base_manifest, _, _ = synthetic_catalog
+
+    unknown_top = copy.deepcopy(base_manifest)
+    unknown_top["unexpected_key"] = True
+    with pytest.raises(ManifestError, match="Unknown field"):
+        DatasetManifest.from_dict(unknown_top)
+
+    typo_profile = copy.deepcopy(base_manifest)
+    typo_profile["profiles"]["small"].pop("distribution")
+    typo_profile["profiles"]["small"]["distrbution"] = "rebuild_only"
+    with pytest.raises(ManifestError, match="distrbution"):
+        DatasetManifest.from_dict(typo_profile)

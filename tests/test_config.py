@@ -96,3 +96,24 @@ def test_load_config_validates_tiers_verify_mode_and_local_file_keys(tmp_path: P
 
     with pytest.raises(ManifestError):
         load_config(env_file=tmp_path / "does_not_exist.env", environ={})
+
+
+def test_parse_dotenv_decodes_escapes_in_single_pass(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                r'WIN_PATH="C:\\new\\tmp"',
+                r'MIXED="a\tb\nc\"d\\"',
+                r"SINGLE='C:\\new\\tmp'",
+                r'UNKNOWN="keep\q"',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    parsed = parse_dotenv_file(env_file)
+    assert parsed["WIN_PATH"] == r"C:\new\tmp"
+    assert parsed["MIXED"] == 'a\tb\nc"d\\'
+    assert parsed["SINGLE"] == r"C:\\new\\tmp"
+    assert parsed["UNKNOWN"] == r"keep\q"

@@ -70,6 +70,110 @@ def _require_int(value: Any, field_name: str, *, minimum: int = 0) -> int:
     return value
 
 
+def _reject_unknown_keys(d: dict[str, Any], allowed: frozenset[str], prefix: str) -> None:
+    unknown = sorted(set(d.keys()) - allowed)
+    if unknown:
+        raise ManifestError(
+            f"Unknown field(s) in {prefix}: {unknown}",
+            details={"field": prefix, "unknown_fields": unknown},
+        )
+
+
+_PROVENANCE_KEYS = frozenset(
+    {
+        "publisher",
+        "source_page_url",
+        "license_name",
+        "terms_url",
+        "attribution",
+        "disclaimer",
+        "redistribution_allowed",
+        "access_mode",
+        "retrieved_at",
+    }
+)
+_SOURCE_FILE_KEYS = frozenset(
+    {
+        "source_id",
+        "filename",
+        "url",
+        "revision",
+        "size_bytes",
+        "sha256",
+        "format",
+        "source_timestamp",
+        "etag",
+        "last_modified",
+    }
+)
+_COLUMN_SCHEMA_KEYS = frozenset({"name", "arrow_type", "nullable"})
+_SORT_KEY_KEYS = frozenset({"column", "direction"})
+_ORDERING_KEYS = frozenset({"mode", "keys", "null_order", "tie_breaker"})
+_SELECTION_KEYS = frozenset({"strategy", "target_rows", "formula"})
+_PHYSICAL_LAYOUT_KEYS = frozenset(
+    {
+        "format",
+        "version",
+        "data_page_version",
+        "compression",
+        "compression_level",
+        "use_dictionary",
+        "write_statistics",
+        "store_schema",
+    }
+)
+_BOUNDARY_STATS_KEYS = frozenset(
+    {
+        "key_column",
+        "row_count",
+        "distinct_values",
+        "null_count",
+        "run_count",
+        "avg_run_length",
+        "max_run_length",
+        "boundary_density",
+    }
+)
+_ANONYMIZATION_KEYS = frozenset({"method", "salt", "preserved_columns", "pseudonymized_columns"})
+_VARIANT_KEYS = frozenset(
+    {
+        "filename",
+        "release_asset_url",
+        "ordering",
+        "row_count",
+        "row_groups",
+        "size_bytes",
+        "file_sha256",
+        "row_order_digest",
+        "row_multiset_digest",
+        "boundary_stats",
+    }
+)
+_PROFILE_KEYS = frozenset(
+    {"description", "tier", "distribution", "row_group_size", "selection", "variants"}
+)
+_MANIFEST_KEYS = frozenset(
+    {
+        "manifest_version",
+        "snapshot_id",
+        "dataset_id",
+        "title",
+        "description",
+        "category",
+        "anonymization",
+        "provenance",
+        "sources",
+        "schema",
+        "physical_layout",
+        "profiles",
+        "tool_versions",
+    }
+)
+_TOOL_VERSION_KEYS = frozenset({"catalog_package", "python", "duckdb"})
+_SNAPSHOT_INDEX_KEYS = frozenset({"manifest_version", "snapshot_id", "created_at", "datasets"})
+_SNAPSHOT_ENTRY_KEYS = frozenset({"dataset_id", "manifest_file", "manifest_digest"})
+
+
 @dataclass(frozen=True)
 class ProvenanceSpec:
     publisher: str
@@ -85,6 +189,7 @@ class ProvenanceSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProvenanceSpec:
         d = _require_dict(data, "provenance")
+        _reject_unknown_keys(d, _PROVENANCE_KEYS, "provenance")
         access_mode = _require_non_empty_str(d.get("access_mode"), "provenance.access_mode")
         if access_mode not in _VALID_ACCESS_MODES:
             raise ManifestError(
@@ -129,6 +234,7 @@ class SourceFileSpec:
     def from_dict(cls, data: dict[str, Any], index: int) -> SourceFileSpec:
         prefix = f"sources[{index}]"
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _SOURCE_FILE_KEYS, prefix)
         url = _require_non_empty_str(d.get("url"), f"{prefix}.url")
         if not (url.startswith("https://") or url.startswith("http://")):
             raise ManifestError(f"Field '{prefix}.url' must use http:// or https://")
@@ -182,6 +288,7 @@ class ColumnSchema:
     def from_dict(cls, data: dict[str, Any], index: int) -> ColumnSchema:
         prefix = f"schema[{index}]"
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _COLUMN_SCHEMA_KEYS, prefix)
         nullable = d.get("nullable")
         if not isinstance(nullable, bool):
             raise ManifestError(f"Field '{prefix}.nullable' must be a boolean")
@@ -200,6 +307,7 @@ class SortKeySpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any], prefix: str) -> SortKeySpec:
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _SORT_KEY_KEYS, prefix)
         direction = _require_non_empty_str(d.get("direction"), f"{prefix}.direction")
         if direction not in _VALID_DIRECTIONS:
             raise ManifestError(
@@ -222,6 +330,7 @@ class OrderingSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any], prefix: str) -> OrderingSpec:
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _ORDERING_KEYS, prefix)
         mode = _require_non_empty_str(d.get("mode"), f"{prefix}.mode")
         if mode not in _VALID_ORDERING_MODES:
             raise ManifestError(f"Invalid ordering mode {mode!r} in {prefix}")
@@ -253,6 +362,7 @@ class SelectionSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any], prefix: str) -> SelectionSpec:
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _SELECTION_KEYS, prefix)
         strategy = _require_non_empty_str(d.get("strategy"), f"{prefix}.strategy")
         if strategy not in _VALID_SELECTION_STRATEGIES:
             raise ManifestError(f"Unsupported selection strategy {strategy!r} in {prefix}")
@@ -282,6 +392,7 @@ class PhysicalLayoutSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PhysicalLayoutSpec:
         d = _require_dict(data, "physical_layout")
+        _reject_unknown_keys(d, _PHYSICAL_LAYOUT_KEYS, "physical_layout")
         fmt = _require_non_empty_str(d.get("format"), "physical_layout.format")
         if fmt != "parquet":
             raise ManifestError(f"Unsupported physical layout format {fmt!r}")
@@ -322,6 +433,7 @@ class BoundaryStats:
     @classmethod
     def from_dict(cls, data: dict[str, Any], prefix: str) -> BoundaryStats:
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _BOUNDARY_STATS_KEYS, prefix)
         avg = d.get("avg_run_length")
         density = d.get("boundary_density")
         if isinstance(avg, bool) or not isinstance(avg, (int, float)) or avg < 0:
@@ -370,6 +482,7 @@ class AnonymizationSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AnonymizationSpec:
         d = _require_dict(data, "anonymization")
+        _reject_unknown_keys(d, _ANONYMIZATION_KEYS, "anonymization")
         method = _require_non_empty_str(d.get("method"), "anonymization.method")
         if method not in _VALID_ANONYMIZATION_METHODS:
             raise ManifestError(
@@ -426,6 +539,7 @@ class VariantSpec:
     @classmethod
     def from_dict(cls, name: str, data: dict[str, Any], prefix: str) -> VariantSpec:
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _VARIANT_KEYS, prefix)
         raw_url = d.get("release_asset_url")
         if raw_url is not None:
             release_asset_url = _require_non_empty_str(raw_url, f"{prefix}.release_asset_url")
@@ -472,6 +586,7 @@ class ProfileSpec:
     def from_dict(cls, name: str, data: dict[str, Any]) -> ProfileSpec:
         prefix = f"profiles.{name}"
         d = _require_dict(data, prefix)
+        _reject_unknown_keys(d, _PROFILE_KEYS, prefix)
         raw_tier = d.get("tier", "D")
         tier = _require_non_empty_str(raw_tier, f"{prefix}.tier").upper()
         if tier not in _VALID_TIERS:
@@ -524,6 +639,7 @@ class DatasetManifest:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DatasetManifest:
         d = _require_dict(data, "manifest")
+        _reject_unknown_keys(d, _MANIFEST_KEYS, "manifest")
         version = d.get("manifest_version")
         if version != 1:
             raise ManifestError(
@@ -556,6 +672,7 @@ class DatasetManifest:
         if not raw_profiles:
             raise ManifestError("Field 'profiles' must define at least one profile")
         raw_tools = _require_dict(d.get("tool_versions"), "tool_versions")
+        _reject_unknown_keys(raw_tools, _TOOL_VERSION_KEYS, "tool_versions")
         tool_versions = {
             k: _require_non_empty_str(raw_tools.get(k), f"tool_versions.{k}")
             for k in ("catalog_package", "python", "duckdb")
@@ -744,6 +861,7 @@ def load_snapshot(snapshot_dir: Path) -> tuple[SnapshotIndex, str]:
         raise ManifestError(f"Failed to parse snapshot index {index_path}: {exc}") from exc
 
     d = _require_dict(raw, "snapshot")
+    _reject_unknown_keys(d, _SNAPSHOT_INDEX_KEYS, "snapshot")
     version = d.get("manifest_version")
     if version != 1:
         raise ManifestError(f"Unsupported snapshot manifest_version {version!r}")
@@ -759,6 +877,7 @@ def load_snapshot(snapshot_dir: Path) -> tuple[SnapshotIndex, str]:
     seen_ids: set[str] = set()
     for i, item in enumerate(raw_datasets):
         ed = _require_dict(item, f"snapshot.datasets[{i}]")
+        _reject_unknown_keys(ed, _SNAPSHOT_ENTRY_KEYS, f"snapshot.datasets[{i}]")
         ds_id = _require_non_empty_str(ed.get("dataset_id"), f"snapshot.datasets[{i}].dataset_id")
         if ds_id in seen_ids:
             raise ManifestError(f"Duplicate dataset_id {ds_id!r} in snapshot {snapshot_id!r}")

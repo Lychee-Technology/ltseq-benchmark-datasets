@@ -40,18 +40,38 @@ def _strip_inline_comment(value: str) -> str:
     return value.strip()
 
 
+_DOUBLE_QUOTE_ESCAPES = {
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    '"': '"',
+    "\\": "\\",
+}
+
+
 def _unquote(value: str) -> str:
     if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
         return value[1:-1]
     if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
         inner = value[1:-1]
-        return (
-            inner.replace("\\n", "\n")
-            .replace("\\r", "\r")
-            .replace("\\t", "\t")
-            .replace('\\"', '"')
-            .replace("\\\\", "\\")
-        )
+        out: list[str] = []
+        idx = 0
+        length = len(inner)
+        while idx < length:
+            ch = inner[idx]
+            if ch == "\\" and idx + 1 < length:
+                nxt = inner[idx + 1]
+                mapped = _DOUBLE_QUOTE_ESCAPES.get(nxt)
+                if mapped is not None:
+                    out.append(mapped)
+                else:
+                    out.append("\\")
+                    out.append(nxt)
+                idx += 2
+            else:
+                out.append(ch)
+                idx += 1
+        return "".join(out)
     return value
 
 
