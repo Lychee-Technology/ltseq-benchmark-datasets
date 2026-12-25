@@ -1,0 +1,387 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "nyc_tlc_fhvhv_2025_h1",
+  "title": "NYC TLC High-Volume FHV Trip Records (H1 2025, 2025-01\u20132025-06)",
+  "description": "Six months (H1 2025) of NYC High-Volume For-Hire Vehicle trip records (~120M rows, uniform 25-column schema era #4 including cbd_congestion_fee). The large profile is Tier C (rebuild_only) for peak-RSS / memory-scaling / spill stress testing and is NOT uploaded to GitHub Releases; configure LTSEQ_DATASETS_SKIP_BUILD_TIERS=C in .env to reuse prebuilt local Parquet files.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "New York City Taxi and Limousine Commission (TLC)",
+    "source_page_url": "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page",
+    "license_name": "NYC Open Data (Local Law 11 of 2012) / NYC.gov Terms of Use",
+    "terms_url": "https://www.nyc.gov/home/terms-of-use.page",
+    "attribution": "Data provided by the New York City Taxi and Limousine Commission (TLC).",
+    "disclaimer": "The trip data was not created by the TLC, and TLC makes no representations as to the accuracy of these data.",
+    "redistribution_allowed": true,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-25T04:49:37Z"
+  },
+  "sources": [
+    {
+      "source_id": "fhvhv_tripdata_2025_01",
+      "filename": "fhvhv_tripdata_2025-01.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-01.parquet",
+      "revision": "last-modified:Wed, 23 Apr 2025 16:30:36 GMT",
+      "size_bytes": 491076642,
+      "sha256": "fcdef276f4e9887f2beab30590165cdea74caef50a1313d71fa01ff6afacca3a",
+      "format": "parquet",
+      "etag": "\"82b3922bcddc3e88ef5b27d1329be178-94\"",
+      "last_modified": "Wed, 23 Apr 2025 16:30:36 GMT"
+    },
+    {
+      "source_id": "fhvhv_tripdata_2025_02",
+      "filename": "fhvhv_tripdata_2025-02.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-02.parquet",
+      "revision": "last-modified:Wed, 23 Apr 2025 16:15:47 GMT",
+      "size_bytes": 461632254,
+      "sha256": "2077477d4d841b8ec40a3839b629f08f45f6802ca016adc1e01d6d8cffd2cf23",
+      "format": "parquet",
+      "etag": "\"6ad601bae7260d0da1101f1f16cb981b-89\"",
+      "last_modified": "Wed, 23 Apr 2025 16:15:47 GMT"
+    },
+    {
+      "source_id": "fhvhv_tripdata_2025_03",
+      "filename": "fhvhv_tripdata_2025-03.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-03.parquet",
+      "revision": "last-modified:Wed, 21 May 2025 15:28:05 GMT",
+      "size_bytes": 501783767,
+      "sha256": "671399467732b00653307525421bfc6004e6a45be1fadd5e4b8fa3d11da22043",
+      "format": "parquet",
+      "etag": "\"24a1dc72b007131d1f5cd0e5f76b1c22-96\"",
+      "last_modified": "Wed, 21 May 2025 15:28:05 GMT"
+    },
+    {
+      "source_id": "fhvhv_tripdata_2025_04",
+      "filename": "fhvhv_tripdata_2025-04.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-04.parquet",
+      "revision": "last-modified:Wed, 25 Jun 2025 14:51:04 GMT",
+      "size_bytes": 487219586,
+      "sha256": "d1edcd63ba37e87e0c6fda58cfc12352c0aa9ad9ad88dd2992094bc1ecd1e3b1",
+      "format": "parquet",
+      "etag": "\"a31d229854f50716c582baee7b938851-93\"",
+      "last_modified": "Wed, 25 Jun 2025 14:51:04 GMT"
+    },
+    {
+      "source_id": "fhvhv_tripdata_2025_05",
+      "filename": "fhvhv_tripdata_2025-05.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-05.parquet",
+      "revision": "last-modified:Wed, 25 Jun 2025 15:51:27 GMT",
+      "size_bytes": 517386544,
+      "sha256": "424be0dcc1248fd83dbf235805f2d475e19196ad64dc2e1d2e9c7b771851585a",
+      "format": "parquet",
+      "etag": "\"7558c45a1a6ffed1a9024fc76faac3e1-99\"",
+      "last_modified": "Wed, 25 Jun 2025 15:51:27 GMT"
+    },
+    {
+      "source_id": "fhvhv_tripdata_2025_06",
+      "filename": "fhvhv_tripdata_2025-06.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_2025-06.parquet",
+      "revision": "last-modified:Fri, 25 Jul 2025 14:01:33 GMT",
+      "size_bytes": 490819474,
+      "sha256": "f26bbe980f037a15f47f40da4ad7102b7aaebe0c9a8f3c1f6d058c6652007c88",
+      "format": "parquet",
+      "etag": "\"6bab1c643c23d4647d3ed456cdfe74ad-94\"",
+      "last_modified": "Fri, 25 Jul 2025 14:01:33 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "hvfhs_license_num",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "dispatching_base_num",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "originating_base_num",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "request_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "on_scene_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": true
+    },
+    {
+      "name": "pickup_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "dropoff_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "PULocationID",
+      "arrow_type": "int32",
+      "nullable": false
+    },
+    {
+      "name": "DOLocationID",
+      "arrow_type": "int32",
+      "nullable": false
+    },
+    {
+      "name": "trip_miles",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "trip_time",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "base_passenger_fare",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "tolls",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "bcf",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "sales_tax",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "congestion_surcharge",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "airport_fee",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "tips",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "driver_pay",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "shared_request_flag",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "shared_match_flag",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "access_a_ride_flag",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "wav_request_flag",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "wav_match_flag",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "cbd_congestion_fee",
+      "arrow_type": "double",
+      "nullable": false
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across H1 2025 NYC FHVHV records (Tier D release asset).",
+      "tier": "D",
+      "distribution": "release_asset",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_small_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_fhvhv_2025_h1_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 4190667,
+          "file_sha256": "e9922c4d91fb5f3aaf8e4242b473ed6e31b21d2a4ca4665e4189712f1a5b4817",
+          "row_order_digest": "b6269e379517a4f83de05bc7ea04d00c8b198d8f4e9dfdda04627402972de80b",
+          "row_multiset_digest": "6c1365fe9e0bf88bb9b8335674ad953c9ada0c591a22047d6396f0b2420ec2b8",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 99272,
+            "avg_run_length": 1.007333,
+            "max_run_length": 3,
+            "boundary_density": 0.99272
+          }
+        },
+        "ordered": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_small_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_fhvhv_2025_h1_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "dropoff_datetime",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 4451551,
+          "file_sha256": "301ef36f19f138a995e3e9c15a9c3352fcadb63e10c75f010aab6525052a642d",
+          "row_order_digest": "8d8de8a27eed2d23107c032c8f5189c9e2ca6678bf71a63d05c7f7bc60d1425e",
+          "row_multiset_digest": "6c1365fe9e0bf88bb9b8335674ad953c9ada0c591a22047d6396f0b2420ec2b8",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 257,
+            "avg_run_length": 389.105058,
+            "max_run_length": 1941,
+            "boundary_density": 0.00257
+          }
+        }
+      }
+    },
+    "large": {
+      "description": "Full H1 2025 (2025-01..2025-06) NYC High-Volume FHV trip records (uniform 25-column schema era #4, Tier C rebuild_only \u2014 exceeds GitHub Release 2 GiB asset limit).",
+      "tier": "C",
+      "distribution": "rebuild_only",
+      "row_group_size": 131072,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_large_original.parquet",
+          "release_asset_url": null,
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 120995191,
+          "row_groups": 924,
+          "size_bytes": 3099271919,
+          "file_sha256": "371fc846025ffb9517acd0380c55563aaf46786e02a70456cd2875f0f34dac54",
+          "row_order_digest": "5ce36c0de07d7dd721696090b877655dadb0d9d71703f97dc49c88332171b408",
+          "row_multiset_digest": "439987e68aef394f791919106b4052d9732c859629e16efb5ee68d89d81b9181",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 120995191,
+            "distinct_values": 263,
+            "null_count": 0,
+            "run_count": 114639509,
+            "avg_run_length": 1.055441,
+            "max_run_length": 16,
+            "boundary_density": 0.9474716148
+          }
+        },
+        "ordered": {
+          "filename": "nyc_tlc_fhvhv_2025_h1_large_ordered.parquet",
+          "release_asset_url": null,
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "dropoff_datetime",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 120995191,
+          "row_groups": 924,
+          "size_bytes": 2913995535,
+          "file_sha256": "e53931d302ad716a7d2510980f2f24d12caf5b8cbef08f665b5d16cae286c4f4",
+          "row_order_digest": "03e6e38b31d67720440d3461c5b3493a347e90072b77a0e35f622dda77e4315b",
+          "row_multiset_digest": "439987e68aef394f791919106b4052d9732c859629e16efb5ee68d89d81b9181",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 120995191,
+            "distinct_values": 263,
+            "null_count": 0,
+            "run_count": 263,
+            "avg_run_length": 460057.760456,
+            "max_run_length": 2410253,
+            "boundary_density": 2.1736e-06
+          }
+        }
+      }
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "duckdb": "2.0.1"
+  }
+}

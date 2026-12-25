@@ -12,7 +12,7 @@
     "terms_url": "https://www.nyc.gov/home/terms-of-use.page",
     "attribution": "Data provided by the New York City Taxi and Limousine Commission (TLC), collected by authorized TPEP technology providers.",
     "disclaimer": "The trip data was not created by the TLC, and TLC makes no representations as to the accuracy of these data.",
-    "redistribution_allowed": false,
+    "redistribution_allowed": true,
     "access_mode": "anonymous_https",
     "retrieved_at": "2026-12-24T20:18:00Z"
   },
@@ -169,7 +169,8 @@
             "avg_run_length": 1.034543,
             "max_run_length": 5,
             "boundary_density": 0.96661
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_small_original.parquet"
         },
         "ordered": {
           "filename": "nyc_tlc_yellow_2023_01_small_ordered.parquet",
@@ -223,9 +224,12 @@
             "avg_run_length": 454.545455,
             "max_run_length": 5225,
             "boundary_density": 0.0022
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_small_ordered.parquet"
         }
-      }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
     },
     "large": {
       "description": "Full Jan 2023 Yellow Taxi month (3,066,766 rows).",
@@ -259,7 +263,8 @@
             "avg_run_length": 1.072043,
             "max_run_length": 18,
             "boundary_density": 0.9327982637
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_large_original.parquet"
         },
         "ordered": {
           "filename": "nyc_tlc_yellow_2023_01_large_ordered.parquet",
@@ -313,9 +318,12 @@
             "avg_run_length": 11932.941634,
             "max_run_length": 160030,
             "boundary_density": 8.38016e-05
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_large_ordered.parquet"
         }
-      }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
     }
   },
   "tool_versions": {

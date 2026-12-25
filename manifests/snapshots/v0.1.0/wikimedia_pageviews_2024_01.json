@@ -12,7 +12,7 @@
     "terms_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "attribution": "Wikimedia Foundation Analytics hourly pageviews dataset (CC0 1.0).",
     "disclaimer": null,
-    "redistribution_allowed": false,
+    "redistribution_allowed": true,
     "access_mode": "anonymous_https",
     "retrieved_at": "2026-12-24T21:16:00Z"
   },
@@ -100,7 +100,8 @@
             "avg_run_length": 1.662041,
             "max_run_length": 40,
             "boundary_density": 0.60167
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_original.parquet"
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_small_ordered.parquet",
@@ -142,9 +143,12 @@
             "avg_run_length": 460.829493,
             "max_run_length": 59029,
             "boundary_density": 0.00217
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_ordered.parquet"
         }
-      }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
     },
     "large": {
       "description": "Full 2024-01-15 12:00 UTC Wikimedia pageviews dump (~7.75M rows).",
@@ -178,7 +182,8 @@
             "avg_run_length": 1.684417,
             "max_run_length": 405,
             "boundary_density": 0.5936773483
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_original.parquet"
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_large_ordered.parquet",
@@ -220,9 +225,12 @@
             "avg_run_length": 6318.802771,
             "max_run_length": 4579080,
             "boundary_density": 0.0001582578
-          }
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_ordered.parquet"
         }
-      }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
     }
   },
   "tool_versions": {

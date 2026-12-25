@@ -2,17 +2,35 @@
   "manifest_version": 1,
   "snapshot_id": "v0.1.0",
   "dataset_id": "gh_archive_2024_01",
-  "title": "GH Archive Public GitHub Event Stream (2024-01-15 12:00\u201315:59 UTC)",
-  "description": "Four consecutive hours of public GitHub event stream metadata from GH Archive, projected to a 10-column metadata-only schema (omitting payload code snippets, commit messages, and emails). Covers sessionization, sequential pattern funnels, high-cardinality repository/actor strings, and real NULL org fields.",
+  "title": "GH Archive Public GitHub Event Stream (2024-01-15 12:00\u201315:59 UTC, Pseudonymized)",
+  "description": "Four consecutive hours of public GitHub event stream metadata from GH Archive, projected to a 10-column metadata-only schema (omitting payload code snippets, commit messages, and emails) and deterministically pseudonymized (Option 1A) so no real GitHub usernames, repository names, organization names, or numeric IDs appear in released Parquet files while preserving cardinality, NULL ratios, run lengths, owner/repo prefix sharing, and real created_at timestamps.",
   "category": "public_real",
+  "anonymization": {
+    "method": "gh_archive_pseudonymize_v1",
+    "salt": "ltseq-bench-v0.1.0-gh-archive-2024-01",
+    "preserved_columns": [
+      "event_type",
+      "public",
+      "created_at"
+    ],
+    "pseudonymized_columns": [
+      "id",
+      "actor_id",
+      "actor_login",
+      "repo_id",
+      "repo_name",
+      "org_id",
+      "org_login"
+    ]
+  },
   "provenance": {
     "publisher": "GH Archive (public GitHub Events timeline)",
     "source_page_url": "https://www.gharchive.org/",
-    "license_name": "GH Archive code MIT / docs CC-BY-4.0; event metadata projected without payload content",
+    "license_name": "GH Archive code MIT / docs CC-BY-4.0; event metadata stripped and pseudonymized (Option 1A)",
     "terms_url": "https://github.com/igrigorik/gharchive.org#license",
     "attribution": "Public GitHub timeline archive collected by GH Archive (https://www.gharchive.org/).",
-    "disclaimer": "Dataset records public GitHub event metadata only; event payload bodies (code, commit messages, emails, comments) are stripped during preparation.",
-    "redistribution_allowed": false,
+    "disclaimer": "Event payload bodies are stripped and all actor/repo/org identifiers and event IDs are deterministically replaced with salted surrogate IDs and synthetic tokens (method gh_archive_pseudonymize_v1). Real created_at timestamps are preserved because the source window is public. See ATTRIBUTION.md for takedown contact.",
+    "redistribution_allowed": true,
     "access_mode": "anonymous_https",
     "retrieved_at": "2026-12-24T21:16:00Z"
   },
@@ -130,7 +148,9 @@
   },
   "profiles": {
     "small": {
-      "description": "100,000-row uniform-stride slice across all 4 hourly GH Archive files.",
+      "description": "100,000-row uniform-stride slice across all 4 pseudonymized hourly GH Archive files.",
+      "tier": "D",
+      "distribution": "release_asset",
       "row_group_size": 16384,
       "selection": {
         "strategy": "uniform_stride",
@@ -140,6 +160,7 @@
       "variants": {
         "original": {
           "filename": "gh_archive_2024_01_small_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -148,10 +169,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 2970780,
-          "file_sha256": "2d6d9c464d45115b42c1f0f598844aec88ac2de00ab638e4bfe9d1061a316536",
-          "row_order_digest": "b11f97f8a102fb72f3b8370c4c6241b3635a9d1173b3a760ff88d6f2673e5fd3",
-          "row_multiset_digest": "bf56ceac9ba312744ba1b464c21dba3d6c434c5676bd8670cbf7ee01ba644027",
+          "size_bytes": 2427980,
+          "file_sha256": "64f6530ad24c879745e76b7d100018d9d9ae1968fed49ff73c693301df082716",
+          "row_order_digest": "2d9a63ddc11a569334f1ce656524b29e062aaabf386758c4654cf053c0e5156b",
+          "row_multiset_digest": "5597ed18931c00a9cee0e9f7cd6d06b85b41000c16983c9da516eed1832116c3",
           "boundary_stats": {
             "key_column": "actor_id",
             "row_count": 100000,
@@ -165,6 +186,7 @@
         },
         "ordered": {
           "filename": "gh_archive_2024_01_small_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -186,10 +208,10 @@
           },
           "row_count": 100000,
           "row_groups": 7,
-          "size_bytes": 2453624,
-          "file_sha256": "fa0a6ba3d103ee53128e8ab52105f4dd44ca318ef61e47c487fcb666bb0ddeee",
-          "row_order_digest": "d6b086c9fa39e0ed7f1954f8f9de0abb2d4ed5f951764d2b513ad9c11da58837",
-          "row_multiset_digest": "bf56ceac9ba312744ba1b464c21dba3d6c434c5676bd8670cbf7ee01ba644027",
+          "size_bytes": 2298362,
+          "file_sha256": "725572b7b1534dd9c8d1040e75acb75462071d59e6307c920279d610278922f8",
+          "row_order_digest": "d6ecc83649fdca9e684f322ce83e17c1b60dda6de55b7493d2db01cd17b481a7",
+          "row_multiset_digest": "5597ed18931c00a9cee0e9f7cd6d06b85b41000c16983c9da516eed1832116c3",
           "boundary_stats": {
             "key_column": "actor_id",
             "row_count": 100000,
@@ -204,7 +226,9 @@
       }
     },
     "large": {
-      "description": "Full 4-hour GH Archive window (2024-01-15 12:00\u201315:59 UTC).",
+      "description": "Full 4-hour pseudonymized GH Archive window (2024-01-15 12:00\u201315:59 UTC).",
+      "tier": "D",
+      "distribution": "release_asset",
       "row_group_size": 65536,
       "selection": {
         "strategy": "full",
@@ -214,6 +238,7 @@
       "variants": {
         "original": {
           "filename": "gh_archive_2024_01_large_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -222,10 +247,10 @@
           },
           "row_count": 1093939,
           "row_groups": 17,
-          "size_bytes": 26575443,
-          "file_sha256": "a469c8e2852b5e9f870a1e5fde953c9b3e58f1123f0ca51a928869e62c56635b",
-          "row_order_digest": "409864bdc4a2d47b72c9e964286a5ac74e20d153ee45c295eb52d9088d2ba60d",
-          "row_multiset_digest": "088224da1e97b75ca7fc101ae90ebcb748c97e6863cd19f99bbadffeba47b10d",
+          "size_bytes": 21163667,
+          "file_sha256": "65daceca6a8e8c91ad4ae47ef5773eb667b8977bc3e44509f6dff6f6b82e8ced",
+          "row_order_digest": "e00c66fdb9e3be95b1764beff6b1a6106b70df5bb2a035a940c1291c2ed6ae9d",
+          "row_multiset_digest": "ba62cb7abc42e51bdab4bbbbf45175031f460e8055573701a9795f7bc65e7bfa",
           "boundary_stats": {
             "key_column": "actor_id",
             "row_count": 1093939,
@@ -239,6 +264,7 @@
         },
         "ordered": {
           "filename": "gh_archive_2024_01_large_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -260,10 +286,10 @@
           },
           "row_count": 1093939,
           "row_groups": 17,
-          "size_bytes": 17141746,
-          "file_sha256": "d2130f459df562bdfd4b422335607be15b6975db56934264fbfd7947a8df5c85",
-          "row_order_digest": "e9455da6d5b09de8b0d27d209a7930dec87ed96e693434ae5707e34924877281",
-          "row_multiset_digest": "088224da1e97b75ca7fc101ae90ebcb748c97e6863cd19f99bbadffeba47b10d",
+          "size_bytes": 16344927,
+          "file_sha256": "12390bc6437b547850f4c4f2df90d44c475b1c74eba36147f77175a798e449bc",
+          "row_order_digest": "f76554e39738339e3a992290a0691848284627aacf42ad625d1a94aef5bcf75a",
+          "row_multiset_digest": "ba62cb7abc42e51bdab4bbbbf45175031f460e8055573701a9795f7bc65e7bfa",
           "boundary_stats": {
             "key_column": "actor_id",
             "row_count": 1093939,
