@@ -14,13 +14,13 @@ This repository exists to measure **performance changes across LTSeq versions** 
 |---|---|---|---|
 | **D** | `release_asset` (GitHub Releases + rebuildable) | Daily regression & smoke checks (`small` 100k slices + compact full datasets) | Every asset strictly `< 2 GiB` |
 | **B** | `release_asset` (GitHub Releases + rebuildable) | Algorithm/SIMD & parallel scan proof (~49M rows — signal far above runtime noise) | Every asset strictly `< 2 GiB` (Tier A preloads Tier B into memory) |
-| **C** | `rebuild_only` (local script rebuild + `.env` cache reuse) | Peak RSS, memory scaling & spill stress (~121M rows, ~2.7–2.9 GiB/variant) | Not uploaded to GitHub Releases |
+| **C** | `rebuild_only` (local script rebuild + JSON config cache reuse) | Peak RSS, memory scaling & spill stress (~121M rows, ~2.7–2.9 GiB/variant) | Not uploaded to GitHub Releases |
 
-By default, `ltseq-datasets materialize` checks local cache / `.env` overrides first, then downloads verified `release_asset` Parquet files from GitHub Releases (checking exact `size_bytes` and `file_sha256`), and falls back to DuckDB rebuild only for `rebuild_only` profiles or when `--rebuild-from-source` is passed.
+By default, `ltseq-datasets materialize` checks local cache / JSON config (or env) overrides first, then downloads verified `release_asset` Parquet files from GitHub Releases (checking exact `size_bytes` and `file_sha256`), and falls back to DuckDB rebuild only for `rebuild_only` profiles or when `--rebuild-from-source` is passed.
 
 ## Snapshot `v0.1.0` Datasets
 
-Canonical `snapshot_digest`: `e8ea9aaf42c7c8c58f2f4942825e3b89b75c1a0e89c4e91775bb725370d75365` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
+Canonical `snapshot_digest`: `43f9a217a0e8334c1ada3c3664ded3fa7114533a9a8d98b87a7fd359549c8fb0` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
 
 | Dataset ID | Source Format | Full Rows | Large Tier / Dist | Large `original` / `ordered` | Ordering (`ordered` variant) | Manifest Digest |
 |---|---|---:|---|---|---|---|
@@ -29,7 +29,7 @@ Canonical `snapshot_digest`: `e8ea9aaf42c7c8c58f2f4942825e3b89b75c1a0e89c4e91775
 | `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8, **CC0 1.0**) | 7,753,171 | **D** / `release_asset` | 68.4 MB / 72.7 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0` |
 | `nyc_tlc_yellow_2025` | `parquet` (12 monthly files, uniform 20-col era #4) | 48,722,602 | **B** / `release_asset` | 794.4 MB / 686.8 MB | `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC` | `3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade` |
 | `wikimedia_pageviews_2024_01_6h` | `wikimedia_pageviews_gz` (6 hourly files, **CC0 1.0**) | 48,928,827 | **B** / `release_asset` | 425.8 MB / 352.3 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5` |
-| `nyc_tlc_fhvhv_2025_h1` | `parquet` (6 monthly files, uniform 25-col era #4) | 120,995,191 | **B** `medium` (35M `release_asset`: 1.04 GB / 872.5 MB) · **C** `large` (`rebuild_only`) | 3.10 GB / 2.91 GB | `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC` | `65bd4482aa33d41510d8b47a4a32f0b88d697e714b738fb4975e36fd10d5a45a` |
+| `nyc_tlc_fhvhv_2025_h1` | `parquet` (6 monthly files, uniform 25-col era #4) | 120,995,191 | **B** `medium` (35M `release_asset`: 1.04 GB / 872.5 MB) · **C** `large` (`rebuild_only`) | 3.10 GB / 2.91 GB | `PULocationID ASC, pickup_datetime ASC, dropoff_datetime ASC` | `738d061e4a8c14ef868e961c935be395df26fe43e1d91fd52898033ab693d31e` |
 
 Every dataset also provides a `small` (`100,000`-row `uniform_stride`, Tier **D** `release_asset`) profile in both `original` and `ordered` variants with verified identical row membership. **ClickBench `hits` is excluded** due to its `CC BY-NC-SA 4.0` NonCommercial clause (see [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md)).
 
@@ -43,7 +43,7 @@ During preparation of `gh_archive_2024_01`, `payload` bodies are dropped and all
 
 `ltseq-datasets prepare` / `materialize` uses **DuckDB (`2.0.1`)** as its sole runtime dependency (with automatic `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`) to parse, sample, sort, pseudonymize, verify, hash, and write unified **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes (`16,384` for `small`, `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`). A per-file `uniform_stride` pushdown keeps `small` and `medium` materialization fast even on 121M-row Tier C datasets, while all variants flow through `_union_tagged_sql` + `ORDER BY` tie-breakers for exact row-group boundaries and thread-count-independent output bytes.
 
-## Quickstart & `.env` Tier C Cache Reuse
+## Quickstart & JSON Config Tier C Cache Reuse
 
 Requires Python `>=3.13` and [`uv`](https://docs.astral.sh/uv/).
 
@@ -51,7 +51,7 @@ Requires Python `>=3.13` and [`uv`](https://docs.astral.sh/uv/).
 uv sync --group dev
 
 # Optional: configure local cache & Tier C skip-build behavior (gitignored)
-cp .env.example .env
+cp ltseq-datasets.config.example.json ltseq-datasets.config.json
 
 # Inspect the catalog offline
 uv run ltseq-datasets list
@@ -71,16 +71,24 @@ uv run ltseq-datasets materialize gh_archive_2024_01 \
   --rebuild-from-source \
   --json
 
-# Reuse prebuilt local Tier C files via .env (skipping rebuild + fast sha256 verification)
-# In .env:
-#   LTSEQ_DATASETS_SKIP_BUILD_TIERS=C
-#   LTSEQ_DATASETS_VERIFY_MODE=sha256
-#   LTSEQ_DATASETS_LOCAL_FILE_NYC_TLC_FHVHV_2025_H1__LARGE__ORIGINAL=/mnt/ssd/fhvhv_original.parquet
-#   LTSEQ_DATASETS_LOCAL_FILE_NYC_TLC_FHVHV_2025_H1__LARGE__ORDERED=/mnt/ssd/fhvhv_ordered.parquet
+# Reuse prebuilt local Tier C files via ltseq-datasets.config.json
+# (env vars like LTSEQ_DATASETS_SKIP_BUILD_TIERS / LTSEQ_DATASETS_LOCAL_FILE_* override JSON values)
+# {
+#   "skip_build_tiers": ["C"],
+#   "verify_mode": "sha256",
+#   "local_files": {
+#     "nyc_tlc_fhvhv_2025_h1": {
+#       "large": {
+#         "original": "/mnt/ssd/fhvhv_original.parquet",
+#         "ordered": "/mnt/ssd/fhvhv_ordered.parquet"
+#       }
+#     }
+#   }
+# }
 uv run ltseq-datasets materialize nyc_tlc_fhvhv_2025_h1 \
   --snapshot v0.1.0 \
   --profile large \
-  --env-file .env \
+  --config ltseq-datasets.config.json \
   --json
 
 # Run offline tests, lint, and format check
@@ -96,9 +104,9 @@ uv run --group dev ruff format --check
 | `ltseq-datasets list [--snapshot ID] [--json]` | List snapshot directories and pinned dataset digests |
 | `ltseq-datasets inspect <dataset_id> [--snapshot ID] [--expected-manifest-digest HEX]` | Print schema, tiers, distribution, Release URLs, anonymization, and boundary stats |
 | `ltseq-datasets digest <manifest_path>` | Compute the canonical SHA-256 digest of a manifest JSON file |
-| `ltseq-datasets fetch <dataset_id> [--offline] [--cache-dir DIR] [--env-file FILE]` | Fetch and verify raw upstream source files |
-| `ltseq-datasets prepare / materialize <dataset_id> --profile <name> [--offline] [--skip-build] [--rebuild-from-source] [--verify-mode full\|sha256] [--mem-limit SIZE] [--env-file FILE]` | Resolve from local cache/override, verified GitHub Release asset, or DuckDB rebuild |
-| `ltseq-datasets verify <dataset_id> --profile <name> [--verify-mode full\|sha256] [--env-file FILE]` | Re-verify cached/overridden prepared files against manifest digests |
+| `ltseq-datasets fetch <dataset_id> [--offline] [--cache-dir DIR] [--config FILE]` | Fetch and verify raw upstream source files |
+| `ltseq-datasets prepare / materialize <dataset_id> --profile <name> [--offline] [--skip-build] [--rebuild-from-source] [--verify-mode full\|sha256] [--mem-limit SIZE] [--config FILE]` | Resolve from local cache/override, verified GitHub Release asset, or DuckDB rebuild |
+| `ltseq-datasets verify <dataset_id> --profile <name> [--verify-mode full\|sha256] [--config FILE]` | Re-verify cached/overridden prepared files against manifest digests |
 | `ltseq-datasets check-catalog [--json]` | Validate every snapshot index, manifest invariant, `< 2 GiB` Release limit, and unique asset filenames |
 | `ltseq-datasets export-release-metadata --snapshot ID --out DIR [--include-assets] [--cache-dir DIR] [--json]` | Export metadata (and with `--include-assets`, verified `release_asset` Parquet files while skipping `rebuild_only` profiles) |
 
@@ -108,7 +116,11 @@ Failure exit codes: `0` success, `2` missing/invalid/corrupted/mismatched data (
 
 ```python
 from pathlib import Path
-from ltseq_datasets import DatasetCatalogError, materialize
+from ltseq_datasets import DatasetCatalogError, load_config, materialize
+
+# Optional: load a JSON config file (+ env-var overrides) explicitly.
+# materialize() never auto-discovers config files on disk.
+cfg = load_config(config_file=Path("/path/to/ltseq-datasets.config.json"))
 
 try:
     report = materialize(
@@ -116,7 +128,7 @@ try:
         snapshot_id="v0.1.0",
         dataset_id="gh_archive_2024_01",
         profile_name="small",
-        cache_dir=Path("/path/to/cache"),
+        config=cfg,
         offline=True,
         verify_mode="full",
         expected_manifest_digest="584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385",
@@ -133,7 +145,7 @@ except DatasetCatalogError as exc:
 - [`.github/workflows/release.yml`](.github/workflows/release.yml) — tag-triggered / `workflow_dispatch` matrix workflow to build, verify, and upload Tier D/B Release assets (`dry_run` supported; keeps daily PR CI offline-only)
 - [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md) — source selection rationale and ClickBench removal
 - [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) — empirical survey of all 327 NYC TLC files (`2020-01`..`2026-10`) and schema breaks
-- [docs/MANIFEST_CONTRACT.md](docs/MANIFEST_CONTRACT.md) — manifest v1 schema, `.env` config contract, canonical digests, `#599` interface, and error codes
+- [docs/MANIFEST_CONTRACT.md](docs/MANIFEST_CONTRACT.md) — manifest v1 schema, JSON config & env override contract, canonical digests, `#599` interface, and error codes
 - [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — deterministic selection, ordering, null handling, physical layout, sampling impact on `#602`, and separate preparation timing
 - [manifests/README.md](manifests/README.md) — snapshot immutability policy
 

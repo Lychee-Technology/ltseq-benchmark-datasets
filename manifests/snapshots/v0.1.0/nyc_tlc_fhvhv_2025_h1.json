@@ -3,7 +3,7 @@
   "snapshot_id": "v0.1.0",
   "dataset_id": "nyc_tlc_fhvhv_2025_h1",
   "title": "NYC TLC High-Volume FHV Trip Records (H1 2025, 2025-01\u20132025-06)",
-  "description": "Six months (H1 2025) of NYC High-Volume For-Hire Vehicle trip records (~120M rows, uniform 25-column schema era #4 including cbd_congestion_fee). The large profile is Tier C (rebuild_only) for peak-RSS / memory-scaling / spill stress testing and is NOT uploaded to GitHub Releases; configure LTSEQ_DATASETS_SKIP_BUILD_TIERS=C in .env to reuse prebuilt local Parquet files.",
+  "description": "Six months (H1 2025) of NYC High-Volume For-Hire Vehicle trip records (~120M rows, uniform 25-column schema era #4 including cbd_congestion_fee). The large profile is Tier C (rebuild_only) for peak-RSS / memory-scaling / spill stress testing and is NOT uploaded to GitHub Releases; configure skip_build_tiers=[\"C\"] in ltseq-datasets.config.json (or LTSEQ_DATASETS_SKIP_BUILD_TIERS=C) to reuse prebuilt local Parquet files.",
   "category": "public_real",
   "provenance": {
     "publisher": "New York City Taxi and Limousine Commission (TLC)",

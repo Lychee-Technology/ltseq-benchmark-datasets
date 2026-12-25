@@ -51,22 +51,31 @@ Every materialized variant records three SHA-256 digests:
 
 For profiles offering both `original` and `ordered` variants, manifest validation and runtime verification both enforce identical schema, `row_count`, and `row_multiset_digest`.
 
-## `.env` / Environment Variable Configuration Contract
+## JSON Config & Environment Variable Override Contract
 
-Zero-dependency `.env` loader (`src/ltseq_datasets/config.py`). Precedence: **CLI flags > environment variables > `.env` file > built-in defaults**. See [`.env.example`](../.env.example).
+Zero-dependency JSON configuration loader (`src/ltseq_datasets/config.py`). Precedence: **CLI flags > environment variables > JSON config file > built-in defaults**. See [`ltseq-datasets.config.example.json`](../ltseq-datasets.config.example.json).
 
-| Variable | Meaning |
-|---|---|
-| `LTSEQ_DATASETS_CACHE_DIR` | Local cache root outside Git |
-| `LTSEQ_DATASETS_ENV_FILE` | Optional explicit path to another dotenv file |
-| `LTSEQ_DATASETS_SKIP_BUILD` | Boolean (`1`/`0`); globally require local cache/overrides instead of downloading or rebuilding |
-| `LTSEQ_DATASETS_SKIP_BUILD_TIERS` | Comma-separated tiers (e.g. `C`) to skip building |
-| `LTSEQ_DATASETS_SKIP_BUILD_DATASETS` | Comma-separated dataset IDs to skip building |
-| `LTSEQ_DATASETS_LOCAL_FILE_<DATASET_ID>__<PROFILE>__<VARIANT>` | Direct path override for a prebuilt local Parquet file (case-insensitive IDs) |
-| `LTSEQ_DATASETS_PREFER_RELEASE` | Prefer GitHub Release assets for `release_asset` profiles (default `1`) |
-| `LTSEQ_DATASETS_VERIFY_MODE` | `full` (default) or `sha256` |
-| `LTSEQ_DATASETS_OFFLINE` | Boolean (`1`/`0`); forbid all network requests |
-| `LTSEQ_DATASETS_MEM_LIMIT` | Optional DuckDB `memory_limit` override (e.g. `8GB`) |
+**Discovery scope (CLI only):**
+- CLI commands resolve the JSON config file in this order:
+  1. Explicit `--config <path>`
+  2. `LTSEQ_DATASETS_CONFIG` environment variable
+  3. `<catalog_root>/ltseq-datasets.config.json` (gitignored)
+  4. `${XDG_CONFIG_HOME:-~/.config}/ltseq-benchmark-datasets/config.json`
+- The CLI never auto-loads `.env` or scans the caller's `CWD` for config files.
+- The Python API (`materialize()`) never auto-discovers config files on disk; pass `config=load_config(...)` explicitly when desired (keyword arguments override `config`).
+
+| JSON Key | Env Var Override | Type / Meaning |
+|---|---|---|
+| `cache_dir` | `LTSEQ_DATASETS_CACHE_DIR` | String or `null`; local cache root outside Git |
+| *(file path)* | `LTSEQ_DATASETS_CONFIG` | Optional explicit path to another JSON config file |
+| `skip_build` | `LTSEQ_DATASETS_SKIP_BUILD` | Boolean (`1`/`0` in env); globally require local cache/overrides instead of downloading or rebuilding |
+| `skip_build_tiers` | `LTSEQ_DATASETS_SKIP_BUILD_TIERS` | Array of strings (comma-separated in env, e.g. `["C"]` / `C`); empty env clears JSON value |
+| `skip_build_datasets` | `LTSEQ_DATASETS_SKIP_BUILD_DATASETS` | Array of dataset IDs (comma-separated in env); empty env clears JSON value |
+| `local_files` | `LTSEQ_DATASETS_LOCAL_FILE_<DATASET_ID>__<PROFILE>__<VARIANT>` | Nested object `{dataset_id: {profile: {variant: path}}}` (case-insensitive IDs); env merges per-variant (empty value deletes JSON entry) |
+| `prefer_release` | `LTSEQ_DATASETS_PREFER_RELEASE` | Boolean; prefer GitHub Release assets for `release_asset` profiles (default `true`) |
+| `verify_mode` | `LTSEQ_DATASETS_VERIFY_MODE` | `"full"` (default) or `"sha256"` |
+| `offline` | `LTSEQ_DATASETS_OFFLINE` | Boolean; forbid all network requests |
+| `mem_limit` | `LTSEQ_DATASETS_MEM_LIMIT` | String or `null`; optional DuckDB `memory_limit` override (e.g. `"8GB"`; empty env clears to `null`) |
 
 ## Cache Layout
 
@@ -77,7 +86,7 @@ Zero-dependency `.env` loader (`src/ltseq_datasets/config.py`). Precedence: **CL
   receipts/<snapshot_id>/<dataset_id>/<manifest_digest[:16]>/<profile>.json
 ```
 
-Cache directories and `.env` must stay outside Git (`.gitignore` ignores `data/`, `cache/`, `.cache/`, `.env`, `*.parquet`, etc., while tracking `.env.example`).
+Cache directories, local `ltseq-datasets.config.json`, and any `.env` files must stay outside Git (`.gitignore` ignores `data/`, `cache/`, `.cache/`, `ltseq-datasets.config.json`, `.env`, `*.parquet`, etc., while tracking `ltseq-datasets.config.example.json`).
 
 ## Exit Codes & Structured Error Contract
 
@@ -93,7 +102,7 @@ Cache directories and `.env` must stay outside Git (`.gitignore` ignores `data/`
 |---|---|
 | `MANIFEST_DIGEST_MISMATCH` | Manifest file does not match snapshot index or caller-pinned digest |
 | `COMMIT_MISMATCH` | Reserved for caller-side repo commit verification (`#599`) |
-| `INVALID_MANIFEST` | Schema violation, missing file, bad SHA-256, non-`public_real` category, `release_asset >= 2 GiB`, duplicate release filename, invalid `.env`/config, or invariant failure |
+| `INVALID_MANIFEST` | Schema violation, missing file, bad SHA-256, non-`public_real` category, `release_asset >= 2 GiB`, duplicate release filename, invalid JSON config/env override, or invariant failure |
 | `CORRUPTED_CACHE` | Existing cached raw, prepared, or overridden file fails size, SHA-256, metadata, or canonical digest checks (never silently overwritten) |
 | `UPSTREAM_BYTES_CHANGED` | Downloaded upstream source or GitHub Release asset differs from pinned `size_bytes` or SHA-256 (temp `.part` file is deleted, never installed) |
 | `SOURCE_UNAVAILABLE` | HTTP error (e.g., 404/503), timeout, or connection failure |
