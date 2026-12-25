@@ -136,3 +136,72 @@ def test_old_snapshot_preserved_when_new_snapshot_added(synthetic_catalog) -> No
     assert v1_digest != v2_digest
     res = validate_catalog(catalog_root)
     assert res["snapshot_count"] == 2
+
+
+def test_manifest_validates_release_asset_limit_distribution_and_anonymization(
+    synthetic_catalog,
+) -> None:
+    from ltseq_datasets import GITHUB_RELEASE_ASSET_MAX_BYTES
+
+    catalog_root, base_manifest, _, _ = synthetic_catalog
+
+    # release_asset >= 2 GiB rejected
+    too_big = copy.deepcopy(base_manifest)
+    too_big["profiles"]["small"]["variants"]["original"]["size_bytes"] = (
+        GITHUB_RELEASE_ASSET_MAX_BYTES
+    )
+    with pytest.raises(ManifestError, match="2 GiB|limit"):
+        DatasetManifest.from_dict(too_big)
+
+    # release_asset missing release_asset_url rejected
+    missing_url = copy.deepcopy(base_manifest)
+    missing_url["profiles"]["small"]["variants"]["original"]["release_asset_url"] = None
+    with pytest.raises(ManifestError, match="release_asset_url"):
+        DatasetManifest.from_dict(missing_url)
+
+    # rebuild_only must not set release_asset_url
+    bad_rebuild = copy.deepcopy(base_manifest)
+    bad_rebuild["profiles"]["small"]["distribution"] = "rebuild_only"
+    bad_rebuild["profiles"]["small"]["tier"] = "C"
+    with pytest.raises(ManifestError, match="rebuild_only"):
+        DatasetManifest.from_dict(bad_rebuild)
+
+    # rebuild_only with release_asset_url=None and >= 2 GiB is valid
+    ok_rebuild = copy.deepcopy(base_manifest)
+    ok_rebuild["profiles"]["small"]["distribution"] = "rebuild_only"
+    ok_rebuild["profiles"]["small"]["tier"] = "C"
+    for v in ok_rebuild["profiles"]["small"]["variants"].values():
+        v["release_asset_url"] = None
+        v["size_bytes"] = GITHUB_RELEASE_ASSET_MAX_BYTES + 1024
+    parsed = DatasetManifest.from_dict(ok_rebuild)
+    assert parsed.profiles["small"].distribution == "rebuild_only"
+    assert parsed.profiles["small"].tier == "C"
+
+    # Invalid anonymization overlap rejected
+    bad_anon = copy.deepcopy(base_manifest)
+    bad_anon["anonymization"] = {
+        "method": "gh_archive_pseudonymize_v1",
+        "salt": "s",
+        "preserved_columns": ["grp"],
+        "pseudonymized_columns": ["grp"],
+    }
+    with pytest.raises(ManifestError, match="both preserved and pseudonymized"):
+        DatasetManifest.from_dict(bad_anon)
+
+    # Duplicate release asset filename across datasets in same snapshot rejected
+    dup_manifest = copy.deepcopy(base_manifest)
+    dup_manifest["dataset_id"] = "fixture_dup"
+    dup_digest = canonical_manifest_digest(dup_manifest)
+    snap_dir = catalog_root / "manifests" / "snapshots" / "v0.1.0"
+    (snap_dir / "fixture_dup.json").write_text(json.dumps(dup_manifest), encoding="utf-8")
+    snap_index = json.loads((snap_dir / "snapshot.json").read_text(encoding="utf-8"))
+    snap_index["datasets"].append(
+        {
+            "dataset_id": "fixture_dup",
+            "manifest_file": "fixture_dup.json",
+            "manifest_digest": dup_digest,
+        }
+    )
+    (snap_dir / "snapshot.json").write_text(json.dumps(snap_index), encoding="utf-8")
+    with pytest.raises(ManifestError, match="Duplicate release asset filename"):
+        validate_catalog(catalog_root)

@@ -30,8 +30,11 @@ def test_real_catalog_manifests_validate() -> None:
     dataset_ids = {d["dataset_id"] for d in v01["datasets"]}
     assert dataset_ids == {
         "gh_archive_2024_01",
+        "nyc_tlc_fhvhv_2025_h1",
         "nyc_tlc_yellow_2023",
+        "nyc_tlc_yellow_2025",
         "wikimedia_pageviews_2024_01",
+        "wikimedia_pageviews_2024_01_6h",
     }
 
 
@@ -50,4 +53,6 @@ def test_no_data_caches_or_credentials_tracked_in_git() -> None:
         lower = rel.lower()
         assert not lower.endswith(_FORBIDDEN_SUFFIXES), f"Forbidden file tracked: {rel}"
         assert "credentials" not in lower, f"Potential credential file tracked: {rel}"
-        assert p.name != ".env" and not p.name.startswith(".env."), f"Env file tracked: {rel}"
+        assert p.name != ".env" and (not p.name.startswith(".env.") or p.name == ".env.example"), (
+            f"Env file tracked: {rel}"
+        )

@@ -150,6 +150,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
 
     build_dir = tmp_path / "manifest_build"
     variants: dict[str, dict[str, Any]] = {}
+    variant_bytes: dict[str, bytes] = {}
     out_schema = None
     for vname, ordering in (("original", source_ord), ("ordered", sorted_ord)):
         filename = f"fixture_{vname}.parquet"
@@ -157,12 +158,14 @@ def synthetic_catalog(tmp_path: Path, local_server):
         materialize_variant_with_duckdb(
             [(src_spec, raw_file)], selection, ordering, layout, 4, dest
         )
+        variant_bytes[filename] = dest.read_bytes()
         fsha, fsize = sha256_file(dest)
         num_rows, num_rgs, _, schema = read_parquet_metadata(dest)
         if out_schema is None:
             out_schema = schema
         variants[vname] = {
             "filename": filename,
+            "release_asset_url": f"{base_url}/releases/v0.1.0/{filename}",
             "ordering": {
                 "mode": ordering.mode,
                 "keys": [{"column": k.column, "direction": k.direction} for k in ordering.keys],
@@ -226,6 +229,8 @@ def synthetic_catalog(tmp_path: Path, local_server):
         "profiles": {
             "small": {
                 "description": "Full fixture table in 4-row groups.",
+                "tier": "D",
+                "distribution": "release_asset",
                 "row_group_size": 4,
                 "selection": {
                     "strategy": selection.strategy,

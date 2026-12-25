@@ -40,11 +40,13 @@ def test_clean_fetch_prepare_verify_and_offline_replay(synthetic_catalog, tmp_pa
         "small",
         cache_dir=cache_dir,
         offline=False,
+        prefer_release=False,
         expected_manifest_digest=digest,
     )
     assert first["status"] == "ok"
     assert first["suppress_comparison"] is False
     assert first["replayed_from_prepared_cache"] is False
+    assert first["materialization_mode"] == "rebuilt_from_source"
     assert (
         first["variants"]["original"]["row_multiset_digest"]
         == first["variants"]["ordered"]["row_multiset_digest"]
@@ -97,6 +99,7 @@ def test_corrupted_raw_cache_fails_loudly_in_both_modes(synthetic_catalog, tmp_p
                 "small",
                 cache_dir=cache_dir,
                 offline=offline,
+                prefer_release=False,
                 expected_manifest_digest=digest,
             )
         assert exc_info.value.reason_code == ReasonCode.CORRUPTED_CACHE
@@ -113,6 +116,7 @@ def test_corrupted_prepared_cache_fails_loudly(synthetic_catalog, tmp_path: Path
         "fixture_events",
         "small",
         cache_dir=cache_dir,
+        prefer_release=False,
         expected_manifest_digest=digest,
     )
     prepared_file = Path(first["variants"]["ordered"]["path"])
@@ -200,3 +204,197 @@ def test_offline_missing_cache_never_substitutes_generated_data(
     # Verify manifest digest helper agrees
     assert canonical_manifest_digest(manifest_dict) == digest
     assert json.loads(json.dumps(exc_info.value.to_dict()))["suppress_comparison"] is True
+
+
+def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
+    synthetic_catalog, tmp_path: Path
+) -> None:
+    import http.server
+    import threading
+
+    from ltseq_datasets import export_release_bundle
+
+    catalog_root, manifest_dict, digest, _ = synthetic_catalog
+    build_cache = tmp_path / "build_cache"
+    built = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=build_cache,
+        rebuild_from_source=True,
+        expected_manifest_digest=digest,
+    )
+    orig_bytes = Path(built["variants"]["original"]["path"]).read_bytes()
+    ord_bytes = Path(built["variants"]["ordered"]["path"]).read_bytes()
+    bad_ord = bytearray(ord_bytes)
+    bad_ord[len(bad_ord) // 2] ^= 0xFF
+
+    routes = {
+        "/rel/fixture_original.parquet": orig_bytes,
+        "/rel/fixture_ordered.parquet": ord_bytes,
+        "/rel_bad/fixture_original.parquet": orig_bytes,
+        "/rel_bad/fixture_ordered.parquet": bytes(bad_ord),
+    }
+
+    class _RelHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            body = routes.get(self.path)
+            if body is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _RelHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        # Write a catalog pointing at the local release server.
+        rel_root = tmp_path / "rel_catalog"
+        snap_dir = rel_root / "manifests" / "snapshots" / "v0.1.0"
+        snap_dir.mkdir(parents=True)
+        rel_manifest = copy.deepcopy(manifest_dict)
+        for var in rel_manifest["profiles"]["small"]["variants"].values():
+            var["release_asset_url"] = f"http://127.0.0.1:{port}/rel/{var['filename']}"
+        rel_digest = canonical_manifest_digest(rel_manifest)
+        (snap_dir / "fixture_events.json").write_text(json.dumps(rel_manifest), encoding="utf-8")
+        (snap_dir / "snapshot.json").write_text(
+            json.dumps(
+                {
+                    "manifest_version": 1,
+                    "snapshot_id": "v0.1.0",
+                    "created_at": "2026-12-24T00:00:00Z",
+                    "datasets": [
+                        {
+                            "dataset_id": "fixture_events",
+                            "manifest_file": "fixture_events.json",
+                            "manifest_digest": rel_digest,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # 1. Prefer release asset over raw source rebuild.
+        rel_cache = tmp_path / "rel_cache"
+        rep = materialize(
+            rel_root,
+            "v0.1.0",
+            "fixture_events",
+            "small",
+            cache_dir=rel_cache,
+            prefer_release=True,
+            verify_mode="sha256",
+            expected_manifest_digest=rel_digest,
+        )
+        assert rep["materialization_mode"] == "release_asset"
+        assert rep["timing_seconds"]["fetch"] == 0.0
+        assert rep["timing_seconds"]["fetch_release"] > 0.0
+        assert rep["verify_mode"] == "sha256"
+
+        # 2. Cached replay with verify_mode=sha256 catches corruption.
+        _flip_byte(Path(rep["variants"]["ordered"]["path"]))
+        with pytest.raises(CorruptedCacheError):
+            materialize(
+                rel_root,
+                "v0.1.0",
+                "fixture_events",
+                "small",
+                cache_dir=rel_cache,
+                skip_build=True,
+                verify_mode="sha256",
+                expected_manifest_digest=rel_digest,
+            )
+
+        # 3. skip_build with missing cache fails loudly with CACHE_MISSING_OFFLINE.
+        with pytest.raises(CacheMissingOfflineError):
+            materialize(
+                rel_root,
+                "v0.1.0",
+                "fixture_events",
+                "small",
+                cache_dir=tmp_path / "missing_cache",
+                skip_build=True,
+                expected_manifest_digest=rel_digest,
+            )
+
+        # 4. skip_build succeeds via explicit local_file_overrides.
+        ov_rep = materialize(
+            rel_root,
+            "v0.1.0",
+            "fixture_events",
+            "small",
+            cache_dir=tmp_path / "missing_cache",
+            skip_build=True,
+            verify_mode="sha256",
+            local_file_overrides={
+                "original": Path(built["variants"]["original"]["path"]),
+                "ordered": Path(built["variants"]["ordered"]["path"]),
+            },
+            expected_manifest_digest=rel_digest,
+        )
+        assert ov_rep["replayed_from_prepared_cache"] is True
+        assert ov_rep["materialization_mode"] == "cached_replay"
+
+        # 5. Tampered release asset rejected without installing cache.
+        bad_root = tmp_path / "bad_rel_catalog"
+        bad_snap = bad_root / "manifests" / "snapshots" / "v0.1.0"
+        bad_snap.mkdir(parents=True)
+        bad_manifest = copy.deepcopy(manifest_dict)
+        for var in bad_manifest["profiles"]["small"]["variants"].values():
+            var["release_asset_url"] = f"http://127.0.0.1:{port}/rel_bad/{var['filename']}"
+        bad_digest = canonical_manifest_digest(bad_manifest)
+        (bad_snap / "fixture_events.json").write_text(json.dumps(bad_manifest), encoding="utf-8")
+        (bad_snap / "snapshot.json").write_text(
+            json.dumps(
+                {
+                    "manifest_version": 1,
+                    "snapshot_id": "v0.1.0",
+                    "created_at": "2026-12-24T00:00:00Z",
+                    "datasets": [
+                        {
+                            "dataset_id": "fixture_events",
+                            "manifest_file": "fixture_events.json",
+                            "manifest_digest": bad_digest,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(UpstreamBytesChangedError):
+            materialize(
+                bad_root,
+                "v0.1.0",
+                "fixture_events",
+                "small",
+                cache_dir=tmp_path / "bad_cache",
+                prefer_release=True,
+                expected_manifest_digest=bad_digest,
+            )
+
+        # 6. export_release_bundle(..., include_assets=True) copies release_asset Parquet files.
+        out_bundle = tmp_path / "bundle_with_assets"
+        exp = export_release_bundle(
+            catalog_root, "v0.1.0", out_bundle, cache_dir=build_cache, include_assets=True
+        )
+        assert exp["contains_data_files"] is True
+        assert sorted(exp["exported_assets"]) == [
+            "fixture_ordered.parquet",
+            "fixture_original.parquet",
+        ]
+        assert exp["skipped_rebuild_only"] == []
+        assert (out_bundle / "fixture_ordered.parquet").is_file()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

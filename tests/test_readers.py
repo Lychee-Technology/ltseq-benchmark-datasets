@@ -340,6 +340,8 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
             "profiles": {
                 "small": {
                     "description": "Small fixture.",
+                    "tier": "D",
+                    "distribution": "rebuild_only",
                     "row_group_size": 2,
                     "selection": {"strategy": "full", "target_rows": None, "formula": "all rows"},
                     "variants": variants,

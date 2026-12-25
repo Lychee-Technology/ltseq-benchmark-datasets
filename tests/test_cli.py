@@ -88,13 +88,14 @@ def test_cli_materialize_verify_and_structured_errors(
     assert bad_out["reason_code"] == "MANIFEST_DIGEST_MISMATCH"
     assert bad_out["suppress_comparison"] is True
 
-    # Online materialize -> exit 0, then verify -> exit 0
+    # Online materialize (rebuild from local fixture source) -> exit 0, then verify -> exit 0
     rc_ok = main(
         [
             "materialize",
             "fixture_events",
             "--profile",
             "small",
+            "--rebuild-from-source",
             "--cache-dir",
             str(cache_dir),
             "--catalog-root",
@@ -151,26 +152,31 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
     assert res["release_policy"] == "metadata_only"
     assert res["contains_data_files"] is False
 
-    # Zero data files in release bundle.
+    # Zero data files in metadata-only release bundle.
     exported = sorted(p.name for p in out_dir.iterdir())
     assert exported == [
         "SHA256SUMS.txt",
         "gh_archive_2024_01.json",
+        "nyc_tlc_fhvhv_2025_h1.json",
         "nyc_tlc_yellow_2023.json",
+        "nyc_tlc_yellow_2025.json",
         "release-metadata.json",
         "snapshot.json",
         "wikimedia_pageviews_2024_01.json",
+        "wikimedia_pageviews_2024_01_6h.json",
     ]
     assert not any(name.endswith((".parquet", ".gz", ".csv")) for name in exported)
 
     meta = json.loads((out_dir / "release-metadata.json").read_text(encoding="utf-8"))
-    assert meta["contains_data_files"] is False
-    assert meta["release_policy"] == "metadata_only"
+    assert meta["release_policy"] == "release_assets_and_metadata"
     ds_by_id = {d["dataset_id"]: d for d in meta["datasets"]}
     assert set(ds_by_id) == {
         "gh_archive_2024_01",
+        "nyc_tlc_fhvhv_2025_h1",
         "nyc_tlc_yellow_2023",
+        "nyc_tlc_yellow_2025",
         "wikimedia_pageviews_2024_01",
+        "wikimedia_pageviews_2024_01_6h",
     }
     for ds in ds_by_id.values():
         assert ds["tool_versions"]["duckdb"]
@@ -179,15 +185,22 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
             s["url"].startswith("https://") and len(s["sha256"]) == 64 for s in ds["sources"]
         )
         for profile_name in ("small", "large"):
+            prof_info = ds["parquet_outputs"][profile_name]
+            assert prof_info["tier"] in ("A", "B", "C", "D")
+            assert prof_info["distribution"] in ("release_asset", "rebuild_only")
             for variant_name in ("original", "ordered"):
-                out_info = ds["parquet_outputs"][profile_name][variant_name]
+                out_info = prof_info["variants"][variant_name]
                 assert len(out_info["file_sha256"]) == 64
                 assert len(out_info["row_order_digest"]) == 64
                 assert len(out_info["row_multiset_digest"]) == 64
+                if prof_info["distribution"] == "release_asset":
+                    assert out_info["release_asset_url"].startswith("https://")
+                else:
+                    assert out_info["release_asset_url"] is None
 
     # Every line in SHA256SUMS.txt matches disk bytes.
     sums_lines = (out_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").strip().splitlines()
-    assert len(sums_lines) == 5
+    assert len(sums_lines) == 8
     for line in sums_lines:
         expected_sha, filename = line.split("  ", 1)
         actual_sha, _ = sha256_file(out_dir / filename)
