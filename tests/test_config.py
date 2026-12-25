@@ -9,6 +9,7 @@ import pytest
 
 from ltseq_datasets import (
     DEFAULT_CONFIG_FILENAME,
+    DEFAULT_MEM_LIMIT,
     ManifestError,
     default_cache_dir,
     load_config,
@@ -185,7 +186,7 @@ def test_environment_variables_are_ignored(tmp_path: Path, monkeypatch: pytest.M
     assert cfg_default.skip_build is False
     assert cfg_default.prefer_release is True
     assert cfg_default.verify_mode == "full"
-    assert cfg_default.mem_limit is None
+    assert cfg_default.mem_limit == DEFAULT_MEM_LIMIT
     assert cfg_default.local_files == {}
 
     # With a JSON config file, env vars cannot override or clear its values.
@@ -314,3 +315,42 @@ def test_relative_paths_resolve_from_config_file_dir_while_cli_stays_cwd_relativ
     cfg_cli = load_config(config_file=cfg_path, cli_overrides={"cache_dir": "rel_cli_cache"})
     assert cfg_cli.cache_dir == Path("rel_cli_cache")
     assert not cfg_cli.cache_dir.is_absolute()
+
+
+def test_default_mem_limit_fallback_and_duckdb_ceiling_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import duckdb
+
+    from ltseq_datasets import hashing
+
+    null_cfg = tmp_path / "null_mem.json"
+    null_cfg.write_text(json.dumps({"mem_limit": None}), encoding="utf-8")
+    cfg = load_config(config_file=null_cfg)
+    assert cfg.mem_limit == DEFAULT_MEM_LIMIT == "4GB"
+
+    captured: list[dict[str, str]] = []
+    real_connect = duckdb.connect
+
+    def _capture_connect(database: str = ":memory:", **kwargs):
+        captured.append(dict(kwargs.get("config") or {}))
+        return real_connect(database, **kwargs)
+
+    monkeypatch.setattr(duckdb, "connect", _capture_connect)
+
+    # On large hosts, default mem_limit caps at 4096MB.
+    monkeypatch.setattr(hashing, "memory_ceiling_bytes", lambda: 64 * 1024**3)
+    con1 = hashing.open_duckdb_spill_con()
+    con1.close()
+    assert captured[-1]["memory_limit"] == "4096MB"
+
+    # On small containers, 60% of ceiling wins over 4096MB.
+    monkeypatch.setattr(hashing, "memory_ceiling_bytes", lambda: 2 * 1024**3)
+    con2 = hashing.open_duckdb_spill_con()
+    con2.close()
+    assert captured[-1]["memory_limit"] == f"{int(2 * 1024**3 * 0.6 / (1024**2))}MB"
+
+    # Explicit mem_limit overrides both cap and ceiling.
+    con3 = hashing.open_duckdb_spill_con(mem_limit="8GB")
+    con3.close()
+    assert captured[-1]["memory_limit"] == "8GB"

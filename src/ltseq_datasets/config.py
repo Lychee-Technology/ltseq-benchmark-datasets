@@ -16,6 +16,7 @@ from typing import Any
 from ltseq_datasets.errors import ManifestError
 
 DEFAULT_CONFIG_FILENAME = "ltseq-datasets.config.json"
+DEFAULT_MEM_LIMIT = "4GB"
 VALID_TIERS = frozenset({"A", "B", "C", "D"})
 VALID_VERIFY_MODES = frozenset({"full", "sha256"})
 _CONFIG_KEYS = frozenset(
@@ -234,7 +235,7 @@ class CatalogConfig:
     skip_build_datasets: frozenset[str] = frozenset()
     prefer_release: bool = True
     verify_mode: str = "full"
-    mem_limit: str | None = None
+    mem_limit: str | None = DEFAULT_MEM_LIMIT
     local_files: dict[tuple[str, str, str], Path] | None = None
     config_file_used: Path | None = None
 
@@ -354,9 +355,11 @@ def load_config(
 
     raw_mem = overrides.get("mem_limit")
     if raw_mem is not None:
-        mem_limit: str | None = str(raw_mem).strip() or None
+        mem_limit: str | None = str(raw_mem).strip() or DEFAULT_MEM_LIMIT
+    elif file_values.get("mem_limit") is not None:
+        mem_limit = file_values["mem_limit"]
     else:
-        mem_limit = file_values.get("mem_limit")
+        mem_limit = DEFAULT_MEM_LIMIT
 
     local_files: dict[tuple[str, str, str], Path] = dict(file_values.get("local_files", {}))
 
@@ -377,6 +380,7 @@ def load_config(
 __all__ = [
     "CatalogConfig",
     "DEFAULT_CONFIG_FILENAME",
+    "DEFAULT_MEM_LIMIT",
     "VALID_TIERS",
     "VALID_VERIFY_MODES",
     "load_config",

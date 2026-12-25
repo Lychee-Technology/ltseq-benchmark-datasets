@@ -2,7 +2,7 @@
 
 This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `Lychee-Technology/ltseq#599` for **cross-version LTSeq performance comparison** (not cross-product comparison).
 
-All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed, converted, optionally pseudonymized, verified, and hashed by **DuckDB `2.0.1`** (sole runtime dependency, with `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`) into canonical **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes. `tool_versions` pins `catalog_package`, `python`, and `duckdb`.
+All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed, converted, optionally pseudonymized, verified, and hashed by **DuckDB `2.0.1`** (sole runtime dependency, with default `4GB` `memory_limit`, automatic `MemAvailable`/cgroup cap on smaller hosts, out-of-core disk spilling, and optional `--mem-limit` override) into canonical **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes. `tool_versions` pins `catalog_package`, `python`, and `duckdb`.
 
 ## Schema & Immutability
 
@@ -73,7 +73,7 @@ Zero-dependency JSON configuration loader (`src/ltseq_datasets/config.py`). Prec
 | `prefer_release` | Boolean; prefer GitHub Release assets for `release_asset` profiles (default `true`) |
 | `verify_mode` | `"full"` (default) or `"sha256"` |
 | `offline` | Boolean; forbid all network requests |
-| `mem_limit` | String or `null`; optional DuckDB `memory_limit` override (e.g. `"8GB"`) |
+| `mem_limit` | String or `null`; DuckDB `memory_limit` override (default `"4GB"`, capped at 60% of `MemAvailable`/cgroup on smaller hosts; e.g. `"8GB"`) |
 
 ## Cache Layout
 

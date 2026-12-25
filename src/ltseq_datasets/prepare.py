@@ -15,7 +15,7 @@ from typing import Any
 import duckdb
 
 from ltseq_datasets import __version__
-from ltseq_datasets.config import VALID_VERIFY_MODES, CatalogConfig
+from ltseq_datasets.config import DEFAULT_MEM_LIMIT, VALID_VERIFY_MODES, CatalogConfig
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
@@ -934,7 +934,7 @@ def materialize(
         resolved_offline = False if offline is None else offline
         resolved_prefer_release = True if prefer_release is None else prefer_release
         resolved_verify_mode = "full" if verify_mode is None else verify_mode
-        resolved_mem_limit = mem_limit
+        resolved_mem_limit = DEFAULT_MEM_LIMIT if mem_limit is None else mem_limit
         resolved_skip_build = False if skip_build is None else skip_build
         resolved_overrides = local_file_overrides
     return prepare_profile(

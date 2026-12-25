@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ltseq_datasets.config import CatalogConfig, load_config
+from ltseq_datasets.config import DEFAULT_MEM_LIMIT, CatalogConfig, load_config
 from ltseq_datasets.errors import DatasetCatalogError, ManifestError
 from ltseq_datasets.fetch import fetch_source
 from ltseq_datasets.hashing import canonical_manifest_digest
@@ -362,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mem-limit",
         default=None,
         metavar="SIZE",
-        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+        help=f"Override DuckDB memory_limit (e.g. '8GB'); defaults to {DEFAULT_MEM_LIMIT}",
     )
     p_prep.set_defaults(func=_cmd_prepare)
 
@@ -392,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mem-limit",
         default=None,
         metavar="SIZE",
-        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+        help=f"Override DuckDB memory_limit (e.g. '8GB'); defaults to {DEFAULT_MEM_LIMIT}",
     )
     p_mat.set_defaults(func=_cmd_prepare)
 
@@ -409,7 +409,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mem-limit",
         default=None,
         metavar="SIZE",
-        help="Override DuckDB memory_limit (e.g. '8GB'); defaults to 60%% of host/cgroup ceiling",
+        help=f"Override DuckDB memory_limit (e.g. '8GB'); defaults to {DEFAULT_MEM_LIMIT}",
     )
     p_ver.set_defaults(func=_cmd_verify)
 

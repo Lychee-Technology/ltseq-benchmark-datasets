@@ -41,7 +41,7 @@ During preparation of `gh_archive_2024_01`, `payload` bodies are dropped and all
 
 ## Download & Canonical Conversion Pipeline
 
-`ltseq-datasets prepare` / `materialize` uses **DuckDB (`2.0.1`)** as its sole runtime dependency (with automatic `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`) to parse, sample, sort, pseudonymize, verify, hash, and write unified **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes (`16,384` for `small`, `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`). A per-file `uniform_stride` pushdown keeps `small` and `medium` materialization fast even on 121M-row Tier C datasets, while all variants flow through `_union_tagged_sql` + `ORDER BY` tie-breakers for exact row-group boundaries and thread-count-independent output bytes.
+`ltseq-datasets prepare` / `materialize` uses **DuckDB (`2.0.1`)** as its sole runtime dependency (with default `4GB` `memory_limit`, automatic `MemAvailable`/cgroup cap on smaller hosts, out-of-core disk spilling, and optional `--mem-limit` override) to parse, sample, sort, pseudonymize, verify, hash, and write unified **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes (`16,384` for `small`, `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`). A per-file `uniform_stride` pushdown keeps `small` and `medium` materialization fast even on 121M-row Tier C datasets, while all variants flow through `_union_tagged_sql` + `ORDER BY` tie-breakers for exact row-group boundaries and thread-count-independent output bytes.
 
 ## Quickstart & JSON Config Tier C Cache Reuse
 

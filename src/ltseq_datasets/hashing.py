@@ -12,6 +12,8 @@ from typing import Any
 
 import duckdb
 
+_DEFAULT_MEM_LIMIT_MB = 4096
+
 
 def memory_ceiling_bytes() -> int | None:
     """Best-effort detection of cgroup/host available memory ceiling for DuckDB spill sizing."""
@@ -50,8 +52,10 @@ def open_duckdb_spill_con(
     else:
         ceiling = memory_ceiling_bytes()
         if ceiling is not None:
-            limit_mb = max(1, int(ceiling * 0.6 / (1024**2)))
-            config["memory_limit"] = f"{limit_mb}MB"
+            limit_mb = min(_DEFAULT_MEM_LIMIT_MB, max(1, int(ceiling * 0.6 / (1024**2))))
+        else:
+            limit_mb = _DEFAULT_MEM_LIMIT_MB
+        config["memory_limit"] = f"{limit_mb}MB"
     return duckdb.connect(str(database), config=config)
 
 

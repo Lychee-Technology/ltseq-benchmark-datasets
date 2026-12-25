@@ -12,9 +12,9 @@ on:
         default: "v0.1.0"
         type: string
       mem_limit:
-        description: "DuckDB memory_limit override (e.g. 8GB for public 16GB runners, 4GB for private 7GB runners)"
+        description: "DuckDB memory_limit override (default: 4GB; safe on 7GB private and 16GB public runners)"
         required: false
-        default: "8GB"
+        default: "4GB"
         type: string
       dry_run:
         description: "Build and verify all release_asset Parquet files without creating/uploading a GitHub Release"
@@ -186,7 +186,7 @@ jobs:
           SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
           DATASET_ID: ${{ matrix.dataset_id }}
           PROFILES: ${{ matrix.profiles }}
-          MEM_LIMIT: ${{ inputs.mem_limit || '8GB' }}
+          MEM_LIMIT: ${{ inputs.mem_limit || '4GB' }}
         run: |
           CACHE_DIR="$RUNNER_TEMP/ltseq-cache"
           REPORT_DIR="$RUNNER_TEMP/reports"

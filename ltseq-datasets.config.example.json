@@ -6,6 +6,6 @@
   "skip_build_datasets": [],
   "prefer_release": true,
   "verify_mode": "sha256",
-  "mem_limit": "8GB",
+  "mem_limit": "4GB",
   "local_files": {}
 }

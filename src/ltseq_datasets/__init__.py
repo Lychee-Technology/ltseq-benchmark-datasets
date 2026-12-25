@@ -4,6 +4,7 @@ __version__ = "0.1.0"
 
 from ltseq_datasets.config import (
     DEFAULT_CONFIG_FILENAME,
+    DEFAULT_MEM_LIMIT,
     CatalogConfig,
     load_config,
     parse_config_file,
@@ -100,6 +101,7 @@ __all__ = [
     "ColumnSchema",
     "CorruptedCacheError",
     "DEFAULT_CONFIG_FILENAME",
+    "DEFAULT_MEM_LIMIT",
     "DatasetCatalogError",
     "DatasetManifest",
     "FetchResult",

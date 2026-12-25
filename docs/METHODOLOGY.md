@@ -32,7 +32,7 @@ Without anonymization, `prepare.py` pushes the `uniform_stride` filter (when `ta
 
 ## 3. Canonical Physical Layout & Row-Group Sizing
 
-Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`, automatic `MemAvailable`/cgroup-aware disk spilling to `<cache_dir>/.duckdb_spill`, optional `--mem-limit`):
+Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`, default `4GB` `memory_limit` capped at 60% of `MemAvailable`/cgroup on smaller hosts, disk spilling to `<cache_dir>/.duckdb_spill`, optional `--mem-limit` override):
 
 - `format`: `parquet`, `PARQUET_VERSION V2` (`version`: `"2.6"`, `data_page_version`: `"2.0"`)
 - `compression`: `"zstd"`, `compression_level`: `3`
