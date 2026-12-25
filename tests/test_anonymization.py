@@ -180,6 +180,6 @@ def test_gh_archive_option_1a_pseudonymization_is_deterministic_and_pii_free(
         assert leaked not in all_text
     for r in rows:
         assert re.match(r"^actor_[0-9a-f]{12}$", r[3])
-        assert re.match(r"^owner_[0-9a-f]{10}/repo_[0-9a-f]{12}$", r[5])
+        assert re.match(r"^owner_[0-9a-f]{12}/repo_[0-9a-f]{12}$", r[5])
         if r[7] is not None:
             assert re.match(r"^org_[0-9a-f]{12}$", r[7])

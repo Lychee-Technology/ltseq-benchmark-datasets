@@ -127,7 +127,7 @@ def _apply_anonymization_sql(
         ),
         "repo_id": "__s_repo_id AS repo_id",
         "repo_name": (
-            f"'owner_' || substr(sha256({salt} || ':ro_tok:' || CAST(__s_owner_id AS VARCHAR)), 1, 10) "
+            f"'owner_' || substr(sha256({salt} || ':ro_tok:' || CAST(__s_owner_id AS VARCHAR)), 1, 12) "
             f"|| '/repo_' || substr(sha256({salt} || ':rn_tok:' || CAST(__s_repo_id AS VARCHAR)), 1, 12) "
             "AS repo_name"
         ),
@@ -170,17 +170,12 @@ def _build_variant_sql(
     """Build the final deterministic DuckDB ``SELECT`` query for a variant."""
     col_list = ", ".join(sql_quote_ident(c) for c in columns)
 
-    # Zero-sort fast path A: full + source order + no anonymization preserves
-    # exact file and row order under DuckDB preserve_insertion_order=true.
-    if anonymization is None and selection.strategy == "full" and ordering.mode == "source":
-        return " UNION ALL ".join(
-            f"SELECT {col_list} FROM ({query}) AS _src_{file_idx}"
-            for file_idx, query in enumerate(source_queries)
-        )
-
-    # Zero-sort fast path B: uniform_stride without anonymization pushes the
+    # Zero-sort fast path: uniform_stride without anonymization pushes the
     # stride index filter into each source file independently, avoiding a global
     # full-table sort over all columns just to select target_rows rows.
+    # Full + source order intentionally flows through _union_tagged_sql +
+    # ORDER BY so DuckDB emits standard 2048-row DataChunks, ensuring exact
+    # ROW_GROUP_SIZE boundaries and thread-count-independent bytes.
     if anonymization is None and selection.strategy == "uniform_stride":
         assert selection.target_rows is not None
         target = selection.target_rows
@@ -213,11 +208,6 @@ def _build_variant_sql(
                 offset += count
             selected_sql = " UNION ALL ".join(slice_parts)
         else:
-            if ordering.mode == "source":
-                return " UNION ALL ".join(
-                    f"SELECT {col_list} FROM ({query}) AS _src_{file_idx}"
-                    for file_idx, query in enumerate(source_queries)
-                )
             selected_sql = _union_tagged_sql(source_queries, columns)
     else:
         base_sql = _union_tagged_sql(source_queries, columns)
