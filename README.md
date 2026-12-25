@@ -27,9 +27,6 @@ The last two commands work offline after setup. They list snapshots and validate
 
 ### 2. Prepare 100,000 taxi trips
 
-> [!IMPORTANT]
-> The `v0.1.0` manifests define 24 release assets. At the time of writing, [GitHub Releases](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases) lists no public release for this snapshot. A missing asset stops the default download. Use the explicit source rebuild below for the first run.
-
 January 2023 yellow taxi trips have the smallest source download in this snapshot: **47.7 MB** over HTTPS on a cold cache. Allow another **3.7 MB** for both prepared files plus temporary workspace.
 
 ```bash
