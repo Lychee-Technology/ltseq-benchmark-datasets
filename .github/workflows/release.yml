@@ -19,7 +19,7 @@ on:
       dry_run:
         description: "Build and verify all release_asset Parquet files without creating/uploading a GitHub Release"
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -118,11 +118,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT_ID: ${{ steps.resolve.outputs.snapshot_id }}
         run: |
-          if ! gh release view "$SNAPSHOT_ID" >/dev/null 2>&1; then
+          set -euo pipefail
+          if ! git fetch --no-tags origin "refs/tags/${SNAPSHOT_ID}:refs/tags/${SNAPSHOT_ID}"; then
+            echo "ERROR: Tag ${SNAPSHOT_ID} does not exist on origin; refusing to publish." >&2
+            exit 1
+          fi
+          TAG_COMMIT="$(git rev-list -n 1 "refs/tags/${SNAPSHOT_ID}")"
+          HEAD_COMMIT="$(git rev-parse HEAD)"
+          if [ "$TAG_COMMIT" != "$HEAD_COMMIT" ]; then
+            echo "ERROR: Tag ${SNAPSHOT_ID} points to ${TAG_COMMIT}, not checked-out commit ${HEAD_COMMIT}; refusing to publish." >&2
+            exit 1
+          fi
+
+          if IS_DRAFT="$(gh release view "$SNAPSHOT_ID" --json isDraft --jq '.isDraft' 2>/tmp/gh_release_view.err)"; then
+            if [ "$IS_DRAFT" != "true" ]; then
+              echo "ERROR: Release ${SNAPSHOT_ID} is already published (isDraft=${IS_DRAFT}); refusing to overwrite immutable release." >&2
+              exit 1
+            fi
+          elif grep -qi "release not found" /tmp/gh_release_view.err; then
             gh release create "$SNAPSHOT_ID" \
               --draft \
+              --verify-tag \
               --title "$SNAPSHOT_ID" \
               --notes "Automated snapshot release for $SNAPSHOT_ID (metadata + verified Tier D/B Parquet v2 + ZSTD assets < 2 GiB each). Tier C rebuild_only profiles are excluded."
+          else
+            cat /tmp/gh_release_view.err >&2
+            echo "ERROR: Failed to inspect release ${SNAPSHOT_ID}." >&2
+            exit 1
           fi
           shopt -s nullglob
           META_FILES=("$RUNNER_TEMP/release-meta/"*.json)
@@ -218,6 +240,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
         run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$SNAPSHOT_ID" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" != "true" ]; then
+            echo "ERROR: Release ${SNAPSHOT_ID} is not a draft (isDraft=${IS_DRAFT}); refusing to upload." >&2
+            exit 1
+          fi
           mapfile -t UPLOAD_FILES < "$RUNNER_TEMP/upload_files.txt"
           gh release upload "$SNAPSHOT_ID" "${UPLOAD_FILES[@]}" --clobber
 
@@ -280,5 +308,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
         run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$SNAPSHOT_ID" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" != "true" ]; then
+            echo "ERROR: Release ${SNAPSHOT_ID} is not a draft (isDraft=${IS_DRAFT}); refusing to upload or publish." >&2
+            exit 1
+          fi
           gh release upload "$SNAPSHOT_ID" "$RUNNER_TEMP/release-final/SHA256SUMS.txt" --clobber
           gh release edit "$SNAPSHOT_ID" --draft=false
