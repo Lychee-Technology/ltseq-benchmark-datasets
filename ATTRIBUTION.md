@@ -23,7 +23,7 @@ This repository never commits upstream or prepared dataset files to Git. For Tie
 - **Publisher**: GH Archive (public GitHub Events timeline)
 - **Official Data Page**: https://www.gharchive.org/
 - **Source Files**: `https://data.gharchive.org/2024-01-15-{12,13,14,15}.json.gz`
-- **Governing Terms**: GH Archive code is MIT-licensed and docs are CC-BY-4.0 ([`igrigorik/gharchive.org#license`](https://github.com/igrigorik/gharchive.org#license)).
+- **Governing Terms**: GH Archive's code is MIT-licensed and its docs are CC-BY-4.0 ([`igrigorik/gharchive.org#license`](https://github.com/igrigorik/gharchive.org#license)). The upstream GitHub event stream itself carries **no uniform open data license** and may contain material subject to third-party rights and GitHub Terms of Service.
 - **Attribution**: Public GitHub timeline archive collected by GH Archive (`https://www.gharchive.org/`).
 - **Privacy Mitigation & Pseudonymization Notice (`gh_archive_pseudonymize_v1`)**:
   - Event `payload` bodies (code snippets, commit messages, emails, comments) are dropped during ingestion.
@@ -35,7 +35,7 @@ This repository never commits upstream or prepared dataset files to Git. For Tie
     - `repo_name` → `owner_<sha256_prefix12>/repo_<sha256_prefix12>` (preserves shared-owner prefix structure)
   - Non-PII event metadata (`event_type`, `public`, and real `created_at`) is preserved verbatim; shifting `created_at` deterministically adds no security when the source window is public.
   - **Takedown / Privacy Contact**: Released Parquet assets contain zero raw usernames, organization names, repository names, GitHub IDs, or payload text. This is deterministic pseudonymization to scrub direct identifiers while preserving reproducible verification; because the upstream archive, row order (`id`), and salt are public, records remain linkable back to the public upstream archive. Anyone requesting removal of a derived release asset may open an issue in [`Lychee-Technology/ltseq-benchmark-datasets`](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues).
-- **Redistribution Policy**: `redistribution_allowed: true` (pseudonymized metadata-only derivative, Tier D `release_asset`).
+- **Redistribution Policy**: `redistribution_allowed: true` — this repository does not host or redistribute raw upstream GH Archive files. GitHub Releases (`Tier D release_asset`) publish only a payload-stripped, deterministically pseudonymized structural-metadata derivative (`gh_archive_pseudonymize_v1`) for internal regression benchmarking, with an issue-based takedown removal channel.
 
 ### 3. Wikimedia Pageviews (`wikimedia_pageviews_2024_01`, `wikimedia_pageviews_2024_01_6h`)
 

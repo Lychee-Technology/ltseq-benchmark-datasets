@@ -26,10 +26,10 @@
   "provenance": {
     "publisher": "GH Archive (public GitHub Events timeline)",
     "source_page_url": "https://www.gharchive.org/",
-    "license_name": "GH Archive code MIT / docs CC-BY-4.0; event metadata stripped and pseudonymized (Option 1A)",
+    "license_name": "No uniform open data license for upstream GitHub event data (GH Archive code MIT / docs CC-BY-4.0); derived payload-stripped, pseudonymized structural metadata only",
     "terms_url": "https://github.com/igrigorik/gharchive.org#license",
     "attribution": "Public GitHub timeline archive collected by GH Archive (https://www.gharchive.org/).",
-    "disclaimer": "Event payload bodies are stripped and all actor/repo/org identifiers and event IDs are deterministically replaced with salted surrogate IDs and synthetic tokens (method gh_archive_pseudonymize_v1). Real created_at timestamps are preserved because the source window is public. See ATTRIBUTION.md for takedown contact.",
+    "disclaimer": "Upstream GH Archive event data carries no uniform open data license and may contain material subject to third-party rights and GitHub Terms of Service. This repository does not host or redistribute raw upstream files; GitHub Releases publish only a payload-stripped, deterministically pseudonymized structural-metadata derivative (method gh_archive_pseudonymize_v1) for internal regression benchmarking. Real created_at timestamps are preserved because the source window is public. See ATTRIBUTION.md for takedown removal contact.",
     "redistribution_allowed": true,
     "access_mode": "anonymous_https",
     "retrieved_at": "2026-12-24T21:16:00Z"

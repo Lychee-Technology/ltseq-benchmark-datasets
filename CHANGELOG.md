@@ -5,7 +5,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 ## v0.1.0 (Initial Tiered Snapshot)
 
 - **Status**: Manifests and tooling delivered in PR #2; Git tag `v0.1.0` to be created on `main` after merge.
-- **Snapshot digest**: `79668330e9821b9d16f4e3e90c3ac1b9736e229c47815b02838cf6c2c32580a1`
+- **Snapshot digest**: `e8ea9aaf42c7c8c58f2f4942825e3b89b75c1a0e89c4e91775bb725370d75365`
 - **Catalog tooling**: `ltseq-benchmark-datasets` `0.1.0` (Python `3.13.18`, **DuckDB `2.0.1`** — sole runtime dependency).
 - **Backend**: Pure **DuckDB `2.0.1`** parses, samples (zero-sort per-file `uniform_stride` fast path), sorts (with `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`), applies Option 1A GH Archive pseudonymization, writes canonical **Parquet v2 + ZSTD (level 3)** outputs, and verifies physical order, schema, and canonical block-SHA-256 row digests (no `pyarrow` runtime dependency).
 - **Tiered distribution & local `.env` reuse**:
@@ -15,7 +15,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
   1. **`nyc_tlc_yellow_2023`** — Jan 2023 (`3,066,766` rows, Tier D `release_asset`)
      - Manifest digest: `b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786`
   2. **`gh_archive_2024_01`** — `2024-01-15 12:00–15:59 UTC` (`1,093,939` rows, Tier D `release_asset`, **Option 1A pseudonymized**, real `created_at` preserved)
-     - Manifest digest: `51f51517d5187005504851fbfd4159dd9e59e1b4c024cb3d82324f189bc96258`
+     - Manifest digest: `584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385`
   3. **`wikimedia_pageviews_2024_01`** — `2024-01-15 12:00 UTC` (`7,753,171` rows, Tier D `release_asset`, **CC0 1.0**)
      - Manifest digest: `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0`
   4. **`nyc_tlc_yellow_2025`** — Full year 2025 (`48,722,602` rows, uniform 20-col era #4, Tier B `large` `release_asset`: `794.4 MB` / `686.8 MB`)

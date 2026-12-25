@@ -20,12 +20,12 @@ By default, `ltseq-datasets materialize` checks local cache / `.env` overrides f
 
 ## Snapshot `v0.1.0` Datasets
 
-Canonical `snapshot_digest`: `79668330e9821b9d16f4e3e90c3ac1b9736e229c47815b02838cf6c2c32580a1` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
+Canonical `snapshot_digest`: `e8ea9aaf42c7c8c58f2f4942825e3b89b75c1a0e89c4e91775bb725370d75365` (24 `release_asset` Parquet files totaling `4.16 GiB`, largest single asset `988.5 MiB`).
 
 | Dataset ID | Source Format | Full Rows | Large Tier / Dist | Large `original` / `ordered` | Ordering (`ordered` variant) | Manifest Digest |
 |---|---|---:|---|---|---|---|
 | `nyc_tlc_yellow_2023` | `parquet` | 3,066,766 | **D** / `release_asset` | 51.1 MB / 41.2 MB | `PULocationID ASC, tpep_pickup_datetime ASC, ...` | `b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786` |
-| `gh_archive_2024_01` | `gh_archive_ndjson_gz` (10-col, Option 1A pseudonymized) | 1,093,939 | **D** / `release_asset` | 21.6 MB / 16.7 MB | `actor_id ASC, created_at ASC, id ASC` | `51f51517d5187005504851fbfd4159dd9e59e1b4c024cb3d82324f189bc96258` |
+| `gh_archive_2024_01` | `gh_archive_ndjson_gz` (10-col, Option 1A pseudonymized) | 1,093,939 | **D** / `release_asset` | 21.6 MB / 16.7 MB | `actor_id ASC, created_at ASC, id ASC` | `584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385` |
 | `wikimedia_pageviews_2024_01` | `wikimedia_pageviews_gz` (5-col UTF-8, **CC0 1.0**) | 7,753,171 | **D** / `release_asset` | 68.4 MB / 72.7 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0` |
 | `nyc_tlc_yellow_2025` | `parquet` (12 monthly files, uniform 20-col era #4) | 48,722,602 | **B** / `release_asset` | 794.4 MB / 686.8 MB | `PULocationID ASC, tpep_pickup_datetime ASC, tpep_dropoff_datetime ASC` | `3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade` |
 | `wikimedia_pageviews_2024_01_6h` | `wikimedia_pageviews_gz` (6 hourly files, **CC0 1.0**) | 48,928,827 | **B** / `release_asset` | 425.8 MB / 352.3 MB | `count_views DESC, domain_code ASC, page_title ASC, hour_ts ASC` | `85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5` |
@@ -119,7 +119,7 @@ try:
         cache_dir=Path("/path/to/cache"),
         offline=True,
         verify_mode="full",
-        expected_manifest_digest="51f51517d5187005504851fbfd4159dd9e59e1b4c024cb3d82324f189bc96258",
+        expected_manifest_digest="584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385",
     )
 except DatasetCatalogError as exc:
     # Always includes exc.reason_code and exc.suppress_comparison == True
