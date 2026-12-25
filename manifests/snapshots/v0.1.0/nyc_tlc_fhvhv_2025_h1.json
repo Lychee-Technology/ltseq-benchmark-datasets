@@ -400,8 +400,8 @@
           },
           "row_count": 120995191,
           "row_groups": 924,
-          "size_bytes": 3099271919,
-          "file_sha256": "371fc846025ffb9517acd0380c55563aaf46786e02a70456cd2875f0f34dac54",
+          "size_bytes": 3099890232,
+          "file_sha256": "5a3e4d09882a7b87a8e6119c6b1f670a43300079cd68749f1be32686752deec9",
           "row_order_digest": "5ce36c0de07d7dd721696090b877655dadb0d9d71703f97dc49c88332171b408",
           "row_multiset_digest": "439987e68aef394f791919106b4052d9732c859629e16efb5ee68d89d81b9181",
           "boundary_stats": {

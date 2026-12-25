@@ -6,12 +6,12 @@
     {
       "dataset_id": "gh_archive_2024_01",
       "manifest_file": "gh_archive_2024_01.json",
-      "manifest_digest": "af71b1a04b892a73c185aad8a3c559e384af41323b2f36219a1447ff83ec28ee"
+      "manifest_digest": "51f51517d5187005504851fbfd4159dd9e59e1b4c024cb3d82324f189bc96258"
     },
     {
       "dataset_id": "nyc_tlc_fhvhv_2025_h1",
       "manifest_file": "nyc_tlc_fhvhv_2025_h1.json",
-      "manifest_digest": "0981901ce59213d5f487378a52977e145493037c3c948c6d221ae0d71173f185"
+      "manifest_digest": "65bd4482aa33d41510d8b47a4a32f0b88d697e714b738fb4975e36fd10d5a45a"
     },
     {
       "dataset_id": "nyc_tlc_yellow_2023",
