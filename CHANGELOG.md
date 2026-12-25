@@ -29,16 +29,18 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 
 ### Post-merge Tagging & GitHub Release Publishing
 
-Pushing a semver tag (`v*.*.*`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which uses per-dataset matrix jobs + runner disk cleanup + `$RUNNER_TEMP` SSD cache + `--mem-limit 8GB` to deterministically build, SHA-256-verify, and upload all `release_asset` Parquet files (skipping Tier C `rebuild_only`), metadata JSONs, and a combined `SHA256SUMS.txt`. You can also dry-run it manually via `workflow_dispatch` with `dry_run=true`.
+Follow [docs/RELEASE_SOP.md](docs/RELEASE_SOP.md) for the full pre-tag dry-run, tagging, verification, and failure-recovery procedure.
 
-After merging to `main`, create the independent snapshot tag:
+After merging to `main`, run the pre-tag helper script (defaults to dry-run; pass `--execute` to create and push the tag):
 
 ```bash
 git checkout main
 git pull --ff-only
-git tag -a v0.1.0 -m "Benchmark dataset catalog snapshot v0.1.0 (Tiers D/B release assets + Tier C rebuild_only)"
-git push origin v0.1.0
+uv run python scripts/tag_release.py v0.1.0
+uv run python scripts/tag_release.py v0.1.0 --execute
 ```
+
+Pushing a semver tag (`v*.*.*`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which uses per-dataset matrix jobs + runner disk cleanup + `$RUNNER_TEMP` SSD cache + `--mem-limit 8GB` to deterministically build, SHA-256-verify, and upload all `release_asset` Parquet files (skipping Tier C `rebuild_only`), metadata JSONs, and a combined `SHA256SUMS.txt`. You can also dry-run it manually via `workflow_dispatch` with `dry_run=true` (the default).
 
 Manual local export remains available as well:
 

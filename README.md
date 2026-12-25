@@ -141,6 +141,7 @@ except DatasetCatalogError as exc:
 
 - [ATTRIBUTION.md](ATTRIBUTION.md) — data sources, terms of use, Option 1A GH Archive pseudonymization, and takedown notice
 - [CHANGELOG.md](CHANGELOG.md) — snapshot release notes and automated GitHub Actions / manual Release publishing procedure
+- [docs/RELEASE_SOP.md](docs/RELEASE_SOP.md) — end-to-end tagging and release publishing SOP (paired with [`scripts/tag_release.py`](scripts/tag_release.py))
 - [`.github/workflows/release.yml`](.github/workflows/release.yml) — tag-triggered / `workflow_dispatch` matrix workflow to build, verify, and upload Tier D/B Release assets (`dry_run` supported; keeps daily PR CI offline-only)
 - [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md) — source selection rationale and ClickBench removal
 - [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) — empirical survey of all 327 NYC TLC files (`2020-01`..`2026-10`) and schema breaks
