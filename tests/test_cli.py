@@ -210,3 +210,58 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
         expected_sha, filename = line.split("  ", 1)
         actual_sha, _ = sha256_file(out_dir / filename)
         assert actual_sha == expected_sha
+
+
+def test_cli_rebuild_from_source_overrides_dotenv_skip_and_rejects_cli_conflict(
+    synthetic_catalog, tmp_path: Path, capsys
+) -> None:
+    catalog_root, _, digest, _ = synthetic_catalog
+    cache_dir = tmp_path / "cli_cache"
+    env_file = tmp_path / "skip.env"
+    env_file.write_text("LTSEQ_DATASETS_SKIP_BUILD_TIERS=D\n", encoding="utf-8")
+
+    # Explicit --rebuild-from-source overrides .env skip setting.
+    rc_ok = main(
+        [
+            "materialize",
+            "fixture_events",
+            "--profile",
+            "small",
+            "--env-file",
+            str(env_file),
+            "--rebuild-from-source",
+            "--cache-dir",
+            str(cache_dir),
+            "--catalog-root",
+            str(catalog_root),
+            "--expected-manifest-digest",
+            digest,
+            "--json",
+        ]
+    )
+    assert rc_ok == 0
+    ok_out = json.loads(capsys.readouterr().out)
+    assert ok_out["status"] == "ok"
+    assert ok_out["materialization_mode"] == "rebuilt_from_source"
+    assert ok_out["replayed_from_prepared_cache"] is False
+
+    # Conflicting CLI flags are rejected loudly.
+    rc_conflict = main(
+        [
+            "materialize",
+            "fixture_events",
+            "--profile",
+            "small",
+            "--skip-build",
+            "--rebuild-from-source",
+            "--cache-dir",
+            str(cache_dir),
+            "--catalog-root",
+            str(catalog_root),
+            "--json",
+        ]
+    )
+    assert rc_conflict == 2
+    conflict_out = json.loads(capsys.readouterr().out)
+    assert conflict_out["reason_code"] == "INVALID_MANIFEST"
+    assert conflict_out["suppress_comparison"] is True

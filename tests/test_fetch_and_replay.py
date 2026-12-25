@@ -398,3 +398,154 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_rebuild_from_source_forces_rebuild_and_rejects_conflict(
+    synthetic_catalog, tmp_path: Path
+) -> None:
+    from ltseq_datasets import ManifestError
+
+    catalog_root, _, digest, _ = synthetic_catalog
+    cache_dir = tmp_path / "cache"
+
+    first = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=cache_dir,
+        rebuild_from_source=True,
+        expected_manifest_digest=digest,
+    )
+    second = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=cache_dir,
+        rebuild_from_source=True,
+        expected_manifest_digest=digest,
+    )
+    for rep in (first, second):
+        assert rep["materialization_mode"] == "rebuilt_from_source"
+        assert rep["replayed_from_prepared_cache"] is False
+
+    with pytest.raises(ManifestError, match="skip_build and rebuild_from_source"):
+        materialize(
+            catalog_root,
+            "v0.1.0",
+            "fixture_events",
+            "small",
+            cache_dir=cache_dir,
+            skip_build=True,
+            rebuild_from_source=True,
+            expected_manifest_digest=digest,
+        )
+
+
+def test_failed_rebuild_does_not_install_unverified_file_into_cache(
+    synthetic_catalog, tmp_path: Path
+) -> None:
+    from ltseq_datasets import VerificationError
+
+    catalog_root, manifest_dict, good_digest, _ = synthetic_catalog
+    bad_root = tmp_path / "bad_catalog"
+    bad_snap = bad_root / "manifests" / "snapshots" / "v0.1.0"
+    bad_snap.mkdir(parents=True)
+    bad_manifest = copy.deepcopy(manifest_dict)
+    bad_manifest["profiles"]["small"]["variants"]["ordered"]["file_sha256"] = "0" * 64
+    bad_digest = canonical_manifest_digest(bad_manifest)
+    (bad_snap / "fixture_events.json").write_text(json.dumps(bad_manifest), encoding="utf-8")
+    (bad_snap / "snapshot.json").write_text(
+        json.dumps(
+            {
+                "manifest_version": 1,
+                "snapshot_id": "v0.1.0",
+                "created_at": "2026-12-24T00:00:00Z",
+                "datasets": [
+                    {
+                        "dataset_id": "fixture_events",
+                        "manifest_file": "fixture_events.json",
+                        "manifest_digest": bad_digest,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    cache_dir = tmp_path / "cache"
+    for _ in range(2):
+        with pytest.raises(VerificationError) as exc_info:
+            materialize(
+                bad_root,
+                "v0.1.0",
+                "fixture_events",
+                "small",
+                cache_dir=cache_dir,
+                rebuild_from_source=True,
+                expected_manifest_digest=bad_digest,
+            )
+        assert exc_info.value.reason_code == ReasonCode.OUTPUT_DIGEST_MISMATCH
+        prepared_dir = cache_dir / "prepared"
+        assert not prepared_dir.exists() or not list(prepared_dir.rglob("*.parquet"))
+        assert not prepared_dir.exists() or not list(prepared_dir.rglob("*.stage.*"))
+
+    # Subsequent run with the fixed manifest succeeds without manual cache cleanup.
+    ok = materialize(
+        catalog_root,
+        "v0.1.0",
+        "fixture_events",
+        "small",
+        cache_dir=cache_dir,
+        rebuild_from_source=True,
+        expected_manifest_digest=good_digest,
+    )
+    assert ok["status"] == "ok"
+    assert ok["materialization_mode"] == "rebuilt_from_source"
+
+
+def test_duckdb_version_mismatch_fails_fast_before_rebuild(
+    synthetic_catalog, tmp_path: Path
+) -> None:
+    from ltseq_datasets import VerificationError
+
+    _, manifest_dict, _, _ = synthetic_catalog
+    wrong_root = tmp_path / "wrong_duckdb_catalog"
+    snap_dir = wrong_root / "manifests" / "snapshots" / "v0.1.0"
+    snap_dir.mkdir(parents=True)
+    wrong_manifest = copy.deepcopy(manifest_dict)
+    wrong_manifest["tool_versions"]["duckdb"] = "1.5.5"
+    wrong_digest = canonical_manifest_digest(wrong_manifest)
+    (snap_dir / "fixture_events.json").write_text(json.dumps(wrong_manifest), encoding="utf-8")
+    (snap_dir / "snapshot.json").write_text(
+        json.dumps(
+            {
+                "manifest_version": 1,
+                "snapshot_id": "v0.1.0",
+                "created_at": "2026-12-24T00:00:00Z",
+                "datasets": [
+                    {
+                        "dataset_id": "fixture_events",
+                        "manifest_file": "fixture_events.json",
+                        "manifest_digest": wrong_digest,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    cache_dir = tmp_path / "cache"
+    with pytest.raises(VerificationError, match="DuckDB version mismatch") as exc_info:
+        materialize(
+            wrong_root,
+            "v0.1.0",
+            "fixture_events",
+            "small",
+            cache_dir=cache_dir,
+            rebuild_from_source=True,
+            expected_manifest_digest=wrong_digest,
+        )
+    assert exc_info.value.reason_code == ReasonCode.OUTPUT_DIGEST_MISMATCH
+    assert not (cache_dir / "raw").exists()

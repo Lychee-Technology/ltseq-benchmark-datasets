@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ltseq_datasets.config import CatalogConfig, load_config
-from ltseq_datasets.errors import DatasetCatalogError
+from ltseq_datasets.errors import DatasetCatalogError, ManifestError
 from ltseq_datasets.fetch import fetch_source
 from ltseq_datasets.hashing import canonical_manifest_digest
 from ltseq_datasets.manifest import (
@@ -185,8 +185,18 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
     )
     profile = manifest.profiles.get(args.profile)
     tier = profile.tier if profile is not None else "D"
-    skip_build = cfg.should_skip_build(manifest.dataset_id, tier)
-    local_overrides = cfg.local_file_overrides_for_profile(manifest.dataset_id, args.profile)
+    rebuild_from_source = bool(args.rebuild_from_source)
+    if args.skip_build and rebuild_from_source:
+        raise ManifestError(
+            "--skip-build and --rebuild-from-source cannot be used together",
+            details={"skip_build": True, "rebuild_from_source": True},
+        )
+    if rebuild_from_source:
+        skip_build = False
+        local_overrides: dict[str, Path] = {}
+    else:
+        skip_build = cfg.should_skip_build(manifest.dataset_id, tier)
+        local_overrides = cfg.local_file_overrides_for_profile(manifest.dataset_id, args.profile)
     report = prepare_profile(
         manifest,
         digest,
@@ -195,7 +205,7 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         offline=cfg.offline,
         skip_build=skip_build,
         prefer_release=cfg.prefer_release,
-        rebuild_from_source=bool(args.rebuild_from_source),
+        rebuild_from_source=rebuild_from_source,
         verify_mode=cfg.verify_mode,
         local_file_overrides=local_overrides,
         mem_limit=cfg.mem_limit,

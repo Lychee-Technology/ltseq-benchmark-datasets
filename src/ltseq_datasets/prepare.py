@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import os
 import platform
@@ -550,6 +551,11 @@ def prepare_profile(
         raise ManifestError(
             f"Invalid verify_mode {verify_mode!r}; expected one of {sorted(VALID_VERIFY_MODES)}"
         )
+    if skip_build and rebuild_from_source:
+        raise ManifestError(
+            "skip_build and rebuild_from_source cannot both be True",
+            details={"skip_build": True, "rebuild_from_source": True},
+        )
     profile = _get_profile(manifest, profile_name)
     spill_dir = cache_dir / ".duckdb_spill"
     t_total_start = time.perf_counter()
@@ -564,23 +570,36 @@ def prepare_profile(
     }
     fetch_results: list[FetchResult] = []
     release_fetches: list[ReleaseFetchResult] = []
-    t_check = time.perf_counter()
-    verified_variants, missing_paths = _check_existing_prepared(
-        cache_dir,
-        manifest,
-        manifest_digest,
-        profile_name,
-        profile,
-        verify_mode=verify_mode,
-        local_file_overrides=local_file_overrides,
-        spill_dir=spill_dir,
-        mem_limit=mem_limit,
-    )
-    timings["verify_prepared"] += time.perf_counter() - t_check
+    if rebuild_from_source:
+        verified_variants: dict[str, VariantVerificationResult] = {}
+        missing_paths = {
+            vname: prepared_variant_path(
+                cache_dir, manifest, manifest_digest, profile_name, variant
+            )
+            for vname, variant in profile.variants.items()
+        }
+        all_replayed = False
+        materialization_modes: dict[str, str] = {}
+    else:
+        t_check = time.perf_counter()
+        verified_variants, missing_paths = _check_existing_prepared(
+            cache_dir,
+            manifest,
+            manifest_digest,
+            profile_name,
+            profile,
+            verify_mode=verify_mode,
+            local_file_overrides=local_file_overrides,
+            spill_dir=spill_dir,
+            mem_limit=mem_limit,
+        )
+        timings["verify_prepared"] += time.perf_counter() - t_check
 
-    all_replayed = len(missing_paths) == 0
-    materialization_modes: dict[str, str] = {vname: "cached_replay" for vname in verified_variants}
+        all_replayed = len(missing_paths) == 0
+        materialization_modes = {vname: "cached_replay" for vname in verified_variants}
 
+    staged_promotions: list[tuple[str, Path, Path]] = []
+    staged_release_indices: dict[str, int] = {}
     if not all_replayed:
         if skip_build:
             missing_desc = {k: str(v) for k, v in sorted(missing_paths.items())}
@@ -611,77 +630,121 @@ def prepare_profile(
             else:
                 rebuild_candidates[vname] = vpath
 
-        for vname, vpath in release_candidates.items():
-            variant = profile.variants[vname]
-            rfres = fetch_release_asset(
-                variant,
-                vpath,
-                offline=offline,
-                timeout_seconds=timeout_seconds,
-            )
-            release_fetches.append(rfres)
-            timings["fetch_release"] += rfres.fetch_seconds
-            t_verify = time.perf_counter()
-            verified_variants[vname] = verify_variant_file(
-                vpath,
-                variant,
-                manifest.schema,
-                is_cached_replay=(verify_mode == "sha256"),
-                verify_mode=verify_mode,
-                spill_dir=spill_dir,
-                mem_limit=mem_limit,
-            )
-            timings["verify_prepared"] += time.perf_counter() - t_verify
-            materialization_modes[vname] = "release_asset"
-
         if rebuild_candidates:
-            for src in manifest.sources:
-                fres = fetch_source(
-                    src, cache_dir, offline=offline, timeout_seconds=timeout_seconds
+            expected_duckdb = manifest.tool_versions.get("duckdb")
+            actual_duckdb = duckdb.__version__
+            if expected_duckdb and actual_duckdb != expected_duckdb:
+                raise VerificationError(
+                    f"DuckDB version mismatch for rebuilding {manifest.dataset_id}@{manifest.snapshot_id}: "
+                    f"manifest pins duckdb=={expected_duckdb}, installed duckdb=={actual_duckdb}",
+                    details={
+                        "dataset_id": manifest.dataset_id,
+                        "snapshot_id": manifest.snapshot_id,
+                        "expected_duckdb_version": expected_duckdb,
+                        "actual_duckdb_version": actual_duckdb,
+                    },
                 )
-                fetch_results.append(fres)
-                timings["fetch"] += fres.fetch_seconds
-                timings["verify_raw"] += fres.verify_seconds
 
-            sources_and_paths = [
-                (src, fres.path) for src, fres in zip(manifest.sources, fetch_results, strict=True)
-            ]
-
-            for vname, vpath in rebuild_candidates.items():
+        try:
+            for vname, vpath in release_candidates.items():
                 variant = profile.variants[vname]
-                t_prep = time.perf_counter()
-                materialize_variant_with_duckdb(
-                    sources_and_paths,
-                    profile.selection,
-                    variant.ordering,
-                    manifest.physical_layout,
-                    profile.row_group_size,
-                    vpath,
-                    anonymization=manifest.anonymization,
-                    spill_dir=spill_dir,
-                    mem_limit=mem_limit,
+                stage_path = vpath.with_name(f"{vpath.name}.stage.{os.getpid()}")
+                staged_promotions.append((vname, stage_path, vpath))
+                rfres = fetch_release_asset(
+                    variant,
+                    stage_path,
+                    offline=offline,
+                    timeout_seconds=timeout_seconds,
                 )
-                elapsed = time.perf_counter() - t_prep
-                timing_key = f"prepare_{vname}"
-                timings[timing_key] = timings.get(timing_key, 0.0) + elapsed
-
-            t_verify = time.perf_counter()
-            for vname in rebuild_candidates:
-                variant = profile.variants[vname]
-                vpath = rebuild_candidates[vname]
+                staged_release_indices[vname] = len(release_fetches)
+                release_fetches.append(rfres)
+                timings["fetch_release"] += rfres.fetch_seconds
+                t_verify = time.perf_counter()
                 verified_variants[vname] = verify_variant_file(
-                    vpath,
+                    stage_path,
                     variant,
                     manifest.schema,
-                    is_cached_replay=False,
-                    verify_mode="full",
+                    is_cached_replay=(verify_mode == "sha256"),
+                    verify_mode=verify_mode,
                     spill_dir=spill_dir,
                     mem_limit=mem_limit,
                 )
-                materialization_modes[vname] = "rebuilt_from_source"
-            timings["verify_prepared"] += time.perf_counter() - t_verify
+                timings["verify_prepared"] += time.perf_counter() - t_verify
+                materialization_modes[vname] = "release_asset"
 
-    if "original" in verified_variants and "ordered" in verified_variants:
+            if rebuild_candidates:
+                for src in manifest.sources:
+                    fres = fetch_source(
+                        src, cache_dir, offline=offline, timeout_seconds=timeout_seconds
+                    )
+                    fetch_results.append(fres)
+                    timings["fetch"] += fres.fetch_seconds
+                    timings["verify_raw"] += fres.verify_seconds
+
+                sources_and_paths = [
+                    (src, fres.path)
+                    for src, fres in zip(manifest.sources, fetch_results, strict=True)
+                ]
+
+                for vname, vpath in rebuild_candidates.items():
+                    variant = profile.variants[vname]
+                    stage_path = vpath.with_name(f"{vpath.name}.stage.{os.getpid()}")
+                    staged_promotions.append((vname, stage_path, vpath))
+                    t_prep = time.perf_counter()
+                    materialize_variant_with_duckdb(
+                        sources_and_paths,
+                        profile.selection,
+                        variant.ordering,
+                        manifest.physical_layout,
+                        profile.row_group_size,
+                        stage_path,
+                        anonymization=manifest.anonymization,
+                        spill_dir=spill_dir,
+                        mem_limit=mem_limit,
+                    )
+                    elapsed = time.perf_counter() - t_prep
+                    timing_key = f"prepare_{vname}"
+                    timings[timing_key] = timings.get(timing_key, 0.0) + elapsed
+
+                t_verify = time.perf_counter()
+                for vname in rebuild_candidates:
+                    variant = profile.variants[vname]
+                    stage_path = next(
+                        s_path for name, s_path, _ in staged_promotions if name == vname
+                    )
+                    verified_variants[vname] = verify_variant_file(
+                        stage_path,
+                        variant,
+                        manifest.schema,
+                        is_cached_replay=False,
+                        verify_mode="full",
+                        spill_dir=spill_dir,
+                        mem_limit=mem_limit,
+                    )
+                    materialization_modes[vname] = "rebuilt_from_source"
+                timings["verify_prepared"] += time.perf_counter() - t_verify
+
+            if "original" in verified_variants and "ordered" in verified_variants:
+                verify_original_and_ordered_membership(
+                    verified_variants["original"], verified_variants["ordered"]
+                )
+
+            for vname, stage_path, final_path in staged_promotions:
+                os.replace(stage_path, final_path)
+                verified_variants[vname] = dataclasses.replace(
+                    verified_variants[vname], path=final_path
+                )
+                if vname in staged_release_indices:
+                    idx = staged_release_indices[vname]
+                    release_fetches[idx] = dataclasses.replace(
+                        release_fetches[idx], path=final_path
+                    )
+        except Exception:
+            for _, stage_path, _ in staged_promotions:
+                with contextlib.suppress(OSError):
+                    stage_path.unlink(missing_ok=True)
+            raise
+    elif "original" in verified_variants and "ordered" in verified_variants:
         verify_original_and_ordered_membership(
             verified_variants["original"], verified_variants["ordered"]
         )
