@@ -134,6 +134,8 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
 
     root = find_catalog_root()
     out_dir = tmp_path / "release_bundle"
+    empty_cfg = tmp_path / "empty_config.json"
+    empty_cfg.write_text("{}", encoding="utf-8")
     rc = main(
         [
             "export-release-metadata",
@@ -141,6 +143,8 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
             "v0.1.0",
             "--out",
             str(out_dir),
+            "--config",
+            str(empty_cfg),
             "--catalog-root",
             str(root),
             "--json",
@@ -265,3 +269,63 @@ def test_cli_rebuild_from_source_overrides_config_skip_and_rejects_cli_conflict(
     conflict_out = json.loads(capsys.readouterr().out)
     assert conflict_out["reason_code"] == "INVALID_MANIFEST"
     assert conflict_out["suppress_comparison"] is True
+
+
+def test_cli_non_utf8_config_and_digest_return_invalid_manifest(
+    synthetic_catalog, tmp_path: Path, capsys
+) -> None:
+    catalog_root, _, _, _ = synthetic_catalog
+    bad_file = tmp_path / "bad_utf8.json"
+    bad_file.write_bytes(b"\xff\xfe\x00\x01")
+
+    rc_mat = main(
+        [
+            "materialize",
+            "fixture_events",
+            "--profile",
+            "small",
+            "--config",
+            str(bad_file),
+            "--catalog-root",
+            str(catalog_root),
+            "--json",
+        ]
+    )
+    assert rc_mat == 2
+    mat_out = json.loads(capsys.readouterr().out)
+    assert mat_out["reason_code"] == "INVALID_MANIFEST"
+    assert mat_out["suppress_comparison"] is True
+
+    rc_dig = main(["digest", str(bad_file)])
+    assert rc_dig == 2
+    assert "INVALID_MANIFEST" in capsys.readouterr().err
+
+
+def test_cli_tests_ignore_isolated_home_config(synthetic_catalog, tmp_path: Path, capsys) -> None:
+    catalog_root, _, digest, _ = synthetic_catalog
+    home_cfg = Path.home() / ".config" / "ltseq-benchmark-datasets" / "config.json"
+    home_cfg.parent.mkdir(parents=True, exist_ok=True)
+    home_cfg.write_text(json.dumps({"offline": True}), encoding="utf-8")
+
+    explicit_cfg = tmp_path / "online.json"
+    explicit_cfg.write_text(json.dumps({"offline": False}), encoding="utf-8")
+    rc = main(
+        [
+            "materialize",
+            "fixture_events",
+            "--profile",
+            "small",
+            "--config",
+            str(explicit_cfg),
+            "--rebuild-from-source",
+            "--cache-dir",
+            str(tmp_path / "cache"),
+            "--catalog-root",
+            str(catalog_root),
+            "--expected-manifest-digest",
+            digest,
+            "--json",
+        ]
+    )
+    assert rc == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"

@@ -92,6 +92,9 @@ Confirm `materialization_mode` is `"release_asset"` and `status` is `"ok"`.
 
 ## Phase 5: Failure Recovery
 
+- **Push failure during tagging** (e.g., network error or rejected push):
+  - `scripts/tag_release.py --execute` checks `git ls-remote --tags origin refs/tags/<tag>` after a failed push. If the tag did not reach the remote, it automatically deletes the unpushed local tag (`git tag -d <tag>`) so you can retry cleanly.
+  - If the script is interrupted before rolling back and a local tag remains, verify it is absent remotely (`git ls-remote --tags origin refs/tags/<tag>` produces no output), remove it with `git tag -d <tag>`, and re-run `scripts/tag_release.py`.
 - **Failure while the release is still a draft** (e.g., transient upstream HTTP 503 or runner timeout):
   - Re-run the failed job in GitHub Actions once the transient issue clears. Because the release is still a draft and `release.yml` checks `isDraft == true`, the retry safely finishes uploading and publishes when all matrix jobs pass.
 - **Failure caused by a manifest/tooling bug discovered before publication:**

@@ -327,12 +327,47 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         _run(tag_cmd, cwd=repo_root)
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"ERROR: command failed ({' '.join(exc.cmd)}):\n{(exc.stderr or exc.stdout).strip()}",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
         _run(push_cmd, cwd=repo_root)
     except subprocess.CalledProcessError as exc:
         print(
             f"ERROR: command failed ({' '.join(exc.cmd)}):\n{(exc.stderr or exc.stdout).strip()}",
             file=sys.stderr,
         )
+        remote_check = _run(
+            ["git", "ls-remote", "--tags", args.remote, f"refs/tags/{args.snapshot_id}"],
+            cwd=repo_root,
+            check=False,
+        )
+        if remote_check.returncode == 0 and remote_check.stdout.strip():
+            print(
+                f"NOTE: Tag {args.snapshot_id!r} appears to already exist on {args.remote}; "
+                "leaving the local tag in place. Inspect the remote tag and release workflow.",
+                file=sys.stderr,
+            )
+            return 1
+
+        rollback = _run(["git", "tag", "-d", args.snapshot_id], cwd=repo_root, check=False)
+        if rollback.returncode == 0:
+            print(
+                f"Rolled back unpushed local tag {args.snapshot_id!r} so you can retry cleanly.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"WARNING: Failed to remove unpushed local tag {args.snapshot_id!r}: "
+                f"{(rollback.stderr or rollback.stdout).strip()}\n"
+                f"After confirming it is absent on {args.remote}, delete it manually with:\n"
+                f"  git tag -d {args.snapshot_id}",
+                file=sys.stderr,
+            )
         return 1
 
     print(f"\nCreated and pushed annotated tag {args.snapshot_id} at {head_sha}.")

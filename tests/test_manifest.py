@@ -220,3 +220,18 @@ def test_manifest_rejects_unknown_keys(synthetic_catalog) -> None:
     typo_profile["profiles"]["small"]["distrbution"] = "rebuild_only"
     with pytest.raises(ManifestError, match="distrbution"):
         DatasetManifest.from_dict(typo_profile)
+
+
+def test_load_manifest_and_snapshot_reject_non_utf8(tmp_path: Path) -> None:
+    from ltseq_datasets import load_snapshot
+
+    bad_manifest = tmp_path / "bad.json"
+    bad_manifest.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(ManifestError, match="Failed to parse manifest JSON"):
+        load_manifest(bad_manifest)
+
+    snap_dir = tmp_path / "v0.1.0"
+    snap_dir.mkdir()
+    (snap_dir / "snapshot.json").write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(ManifestError, match="Failed to parse snapshot index"):
+        load_snapshot(snap_dir)

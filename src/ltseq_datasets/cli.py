@@ -139,7 +139,13 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 def _cmd_digest(args: argparse.Namespace) -> int:
     path = Path(args.manifest_path)
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ManifestError(
+            f"Failed to parse manifest JSON {path}: {exc}",
+            details={"path": str(path)},
+        ) from exc
     print(canonical_manifest_digest(raw))
     return 0
 

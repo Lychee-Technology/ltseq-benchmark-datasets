@@ -78,6 +78,16 @@ class _FixtureHandler(http.server.BaseHTTPRequestHandler):
         return
 
 
+@pytest.fixture(autouse=True)
+def _isolate_user_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Prevent tests from reading a developer's real ~/.config/ltseq-benchmark-datasets/config.json."""
+    fake_home = tmp_path / "_isolated_home"
+    fake_home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+    return fake_home
+
+
 @pytest.fixture()
 def sample_parquet_bytes(tmp_path: Path) -> bytes:
     src = write_sample_parquet(tmp_path / "fixture_src.parquet")

@@ -140,7 +140,7 @@ def parse_config_file(path: Path) -> dict[str, Any]:
     try:
         raw_text = path.read_text(encoding="utf-8")
         data = json.loads(raw_text)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ManifestError(
             f"Failed to parse JSON config file {path}: {exc}",
             details={"config_file": str(path)},

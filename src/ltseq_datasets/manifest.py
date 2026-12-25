@@ -825,7 +825,7 @@ def load_manifest(
         )
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ManifestError(
             f"Failed to parse manifest JSON {path}: {exc}",
             details={"path": str(path)},
@@ -857,7 +857,7 @@ def load_snapshot(snapshot_dir: Path) -> tuple[SnapshotIndex, str]:
         )
     try:
         raw = json.loads(index_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ManifestError(f"Failed to parse snapshot index {index_path}: {exc}") from exc
 
     d = _require_dict(raw, "snapshot")

@@ -97,6 +97,11 @@ def test_parse_config_file_rejects_invalid_json_unknown_keys_and_bad_types(
     with pytest.raises(ManifestError, match="not found"):
         parse_config_file(tmp_path / "missing.json")
 
+    bad_utf8 = tmp_path / "non_utf8.json"
+    bad_utf8.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(ManifestError, match="Failed to parse JSON"):
+        parse_config_file(bad_utf8)
+
 
 def test_load_config_precedence_cli_over_json_config_over_defaults(tmp_path: Path) -> None:
     cfg_path = tmp_path / "custom.json"

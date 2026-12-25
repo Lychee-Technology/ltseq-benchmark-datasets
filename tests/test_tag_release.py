@@ -148,3 +148,55 @@ def test_check_release_state_guards(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert mod.check_release_state(tmp_path, "v0.1.0", allow_existing_draft=True) == (
         "existing_draft"
     )
+
+
+def test_main_execute_rolls_back_local_tag_only_when_not_on_remote(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+) -> None:
+    mod = _load_tag_release_module()
+
+    def _run_case(*, present_on_remote: bool) -> list[list[str]]:
+        calls: list[list[str]] = []
+        monkeypatch.setattr(mod, "find_catalog_root", lambda _p: tmp_path)
+        monkeypatch.setattr(
+            mod,
+            "validate_snapshot_and_duckdb_pin",
+            lambda _r, _s: {
+                "snapshot_id": "v0.1.0",
+                "snapshot_digest": "a" * 64,
+                "dataset_count": 1,
+                "release_asset_count": 2,
+                "rebuild_only_count": 0,
+                "duckdb_version": "2.0.1",
+            },
+        )
+        monkeypatch.setattr(mod, "check_git_ready", lambda _r, _s, *, branch, remote: "abc123")
+        monkeypatch.setattr(
+            mod, "check_release_state", lambda _r, _s, *, allow_existing_draft: "not_found"
+        )
+
+        def _fake_run(cmd: list[str], *, cwd: Path, check: bool = True):
+            calls.append(list(cmd))
+            if cmd[:2] == ["git", "push"]:
+                raise subprocess.CalledProcessError(1, cmd, stderr="network down\n")
+            if cmd[:3] == ["git", "ls-remote", "--tags"]:
+                out = "abc123\trefs/tags/v0.1.0\n" if present_on_remote else ""
+                return _proc(cmd, 0, out, "")
+            return _proc(cmd, 0, "", "")
+
+        monkeypatch.setattr(mod, "_run", _fake_run)
+        rc = mod.main(["v0.1.0", "--execute", "--skip-tests"])
+        assert rc == 1
+        return calls
+
+    # Tag did not land on remote -> local tag must be rolled back.
+    calls_missing = _run_case(present_on_remote=False)
+    err_missing = capsys.readouterr().err
+    assert ["git", "tag", "-d", "v0.1.0"] in calls_missing
+    assert "Rolled back unpushed local tag" in err_missing
+
+    # Tag already landed on remote -> local tag must NOT be deleted.
+    calls_present = _run_case(present_on_remote=True)
+    err_present = capsys.readouterr().err
+    assert ["git", "tag", "-d", "v0.1.0"] not in calls_present
+    assert "leaving the local tag in place" in err_present
