@@ -196,6 +196,7 @@ def _build_variant_sql(
     ordering: OrderingSpec,
     *,
     anonymization: AnonymizationSpec | None = None,
+    stage_multifile: bool = False,
 ) -> str:
     """Build the final deterministic DuckDB ``SELECT`` query for a variant."""
     col_list = ", ".join(sql_quote_ident(c) for c in columns)
@@ -236,21 +237,21 @@ def _build_variant_sql(
                             f") AS _pick USING ({_TIE_ROW_COL})"
                         )
                 offset += count
-            if len(slice_parts) > 1:
+            if stage_multifile and len(slice_parts) > 1:
                 selected_sql = _stage_queries_sequentially(con, slice_parts, columns)
             elif len(slice_parts) == 1:
                 selected_sql = slice_parts[0]
             else:
                 selected_sql = " UNION ALL ".join(slice_parts)
         else:
-            if len(source_queries) > 1:
+            if stage_multifile and len(source_queries) > 1:
                 selected_sql = _stage_queries_sequentially(
                     con, _tagged_source_queries(source_queries, columns), columns
                 )
             else:
                 selected_sql = _union_tagged_sql(source_queries, columns)
     else:
-        if len(source_queries) > 1:
+        if stage_multifile and len(source_queries) > 1:
             base_sql = _stage_queries_sequentially(
                 con, _tagged_source_queries(source_queries, columns), columns
             )
@@ -316,8 +317,14 @@ def materialize_variant_with_duckdb(
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(f"{dest.name}.part.{os.getpid()}")
+    # Restrict sequential table staging to multi-file Parquet sources: DuckDB's
+    # staging table attaches null-free stats that flip read_json/read_csv columns
+    # from nullable=True to REQUIRED (nullable=False), changing pinned schemas/bytes.
+    stage_multifile = len(sources_and_paths) > 1 and all(
+        src.format == "parquet" for src, _ in sources_and_paths
+    )
     work_db_path: Path | None = None
-    if len(sources_and_paths) > 1:
+    if stage_multifile:
         work_dir = spill_dir if spill_dir is not None else dest.parent
         work_dir.mkdir(parents=True, exist_ok=True)
         work_db_path = work_dir / f".materialize.{dest.name}.{os.getpid()}.duckdb"
@@ -343,6 +350,7 @@ def materialize_variant_with_duckdb(
             selection,
             ordering,
             anonymization=anonymization,
+            stage_multifile=stage_multifile,
         )
         copy_opts = _parquet_copy_options(layout, row_group_size)
         con.execute(f"COPY ({variant_sql}) TO {sql_quote_str(str(part))} ({copy_opts})")

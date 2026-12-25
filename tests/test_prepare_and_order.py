@@ -518,3 +518,55 @@ def test_multifile_materialize_stages_sequentially_under_tight_memory_and_cleans
     )
     assert list(spill_dir.glob("*.duckdb*")) == []
     assert list(out_dir.glob("*.duckdb*")) == []
+
+
+def test_multifile_wikimedia_gz_preserves_nullable_schema(tmp_path: Path) -> None:
+    import gzip
+
+    sources_and_paths: list[tuple[SourceFileSpec, Path]] = []
+    for hour in (0, 1):
+        gz_path = tmp_path / f"pageviews-20240101-{hour:02d}0000.gz"
+        with gzip.open(gz_path, "wt", encoding="utf-8") as f:
+            for i in range(100):
+                f.write(f"en Page_{hour}_{i} {i + 1} 0\n")
+        gz_sha, gz_size = sha256_file(gz_path)
+        sources_and_paths.append(
+            (
+                SourceFileSpec(
+                    f"wm_{hour}",
+                    gz_path.name,
+                    f"http://127.0.0.1/{gz_path.name}",
+                    "r1",
+                    gz_size,
+                    gz_sha,
+                    "wikimedia_pageviews_gz",
+                    source_timestamp=f"2024-01-01T{hour:02d}:00:00Z",
+                ),
+                gz_path,
+            )
+        )
+
+    layout = PhysicalLayoutSpec("parquet", "2.6", "2.0", "zstd", 3, True, True, True)
+    out = tmp_path / "wm_multi.parquet"
+    spill = tmp_path / "spill"
+    materialize_variant_with_duckdb(
+        sources_and_paths,
+        SelectionSpec("full", None, "all rows"),
+        OrderingSpec("source", (), "nulls_last", "source_file_index_asc,source_row_index_asc"),
+        layout,
+        row_group_size=128,
+        dest=out,
+        spill_dir=spill,
+        mem_limit="200MB",
+    )
+    num_rows, _, _, schema = read_parquet_metadata(out)
+    assert num_rows == 200
+    nullable_by_col = {c.name: c.nullable for c in schema}
+    assert nullable_by_col == {
+        "hour_ts": False,
+        "domain_code": True,
+        "page_title": True,
+        "count_views": True,
+        "response_size": True,
+    }
+    assert list(spill.glob("*.duckdb*")) == []
