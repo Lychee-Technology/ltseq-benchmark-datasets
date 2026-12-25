@@ -15,11 +15,12 @@ from typing import Any
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
+    ManifestError,
     SourceUnavailableError,
     UpstreamBytesChangedError,
 )
 from ltseq_datasets.hashing import sha256_file
-from ltseq_datasets.manifest import SourceFileSpec
+from ltseq_datasets.manifest import SourceFileSpec, VariantSpec
 
 USER_AGENT = "ltseq-benchmark-datasets/0.1.0"
 _CHUNK_SIZE = 1024 * 1024
@@ -55,6 +56,106 @@ def raw_cache_path(cache_dir: Path, source: SourceFileSpec) -> Path:
 def _unlink_quietly(path: Path) -> None:
     with contextlib.suppress(OSError):
         path.unlink(missing_ok=True)
+
+
+@dataclass(frozen=True)
+class ReleaseFetchResult:
+    variant: str
+    url: str
+    path: Path
+    size_bytes: int
+    sha256: str
+    fetch_seconds: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "variant": self.variant,
+            "url": self.url,
+            "path": str(self.path),
+            "size_bytes": self.size_bytes,
+            "sha256": self.sha256,
+            "fetch_seconds": self.fetch_seconds,
+        }
+
+
+def fetch_release_asset(
+    variant: VariantSpec,
+    dest: Path,
+    *,
+    offline: bool = False,
+    timeout_seconds: float = 120.0,
+) -> ReleaseFetchResult:
+    """Download a prebuilt Parquet Release asset and verify pinned size + SHA-256."""
+    if not variant.release_asset_url:
+        raise ManifestError(
+            f"Variant {variant.name!r} does not define release_asset_url",
+            details={"variant": variant.name},
+        )
+    if offline:
+        raise CacheMissingOfflineError(
+            f"Prepared variant {variant.name!r} missing locally in offline mode: {dest}",
+            details={
+                "variant": variant.name,
+                "expected_cache_path": str(dest),
+                "release_asset_url": variant.release_asset_url,
+                "expected_sha256": variant.file_sha256,
+            },
+        )
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(f"{dest.name}.part.{os.getpid()}")
+
+    req = urllib.request.Request(variant.release_asset_url, headers={"User-Agent": USER_AGENT})
+    hasher = hashlib.sha256()
+    received = 0
+    t_start = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
+            while True:
+                chunk = resp.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                out.write(chunk)
+                hasher.update(chunk)
+                received += len(chunk)
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+        _unlink_quietly(part)
+        raise SourceUnavailableError(
+            f"Release asset unavailable for {variant.name!r} at {variant.release_asset_url}: {exc}",
+            details={
+                "variant": variant.name,
+                "url": variant.release_asset_url,
+                "error": str(exc),
+            },
+        ) from exc
+    fetch_seconds = time.perf_counter() - t_start
+
+    actual_sha = hasher.hexdigest()
+    if received != variant.size_bytes or actual_sha != variant.file_sha256:
+        _unlink_quietly(part)
+        raise UpstreamBytesChangedError(
+            f"Release asset bytes mismatch for {variant.name!r} ({variant.release_asset_url}): "
+            f"expected ({variant.size_bytes} bytes, sha256={variant.file_sha256}), "
+            f"got ({received} bytes, sha256={actual_sha})",
+            details={
+                "variant": variant.name,
+                "url": variant.release_asset_url,
+                "expected_size_bytes": variant.size_bytes,
+                "actual_size_bytes": received,
+                "expected_sha256": variant.file_sha256,
+                "actual_sha256": actual_sha,
+            },
+        )
+
+    os.replace(part, dest)
+    return ReleaseFetchResult(
+        variant=variant.name,
+        url=variant.release_asset_url,
+        path=dest,
+        size_bytes=received,
+        sha256=actual_sha,
+        fetch_seconds=fetch_seconds,
+    )
 
 
 def fetch_source(

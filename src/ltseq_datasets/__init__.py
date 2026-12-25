@@ -2,6 +2,7 @@
 
 __version__ = "0.1.0"
 
+from ltseq_datasets.config import CatalogConfig, load_config
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
@@ -16,7 +17,13 @@ from ltseq_datasets.errors import (
     UpstreamBytesChangedError,
     VerificationError,
 )
-from ltseq_datasets.fetch import FetchResult, fetch_source, raw_cache_path
+from ltseq_datasets.fetch import (
+    FetchResult,
+    ReleaseFetchResult,
+    fetch_release_asset,
+    fetch_source,
+    raw_cache_path,
+)
 from ltseq_datasets.hashing import (
     canonical_json_bytes,
     canonical_manifest_digest,
@@ -25,6 +32,8 @@ from ltseq_datasets.hashing import (
     sha256_file,
 )
 from ltseq_datasets.manifest import (
+    GITHUB_RELEASE_ASSET_MAX_BYTES,
+    AnonymizationSpec,
     BoundaryStats,
     ColumnSchema,
     DatasetManifest,
@@ -78,14 +87,17 @@ from ltseq_datasets.verify import (
 )
 
 __all__ = [
+    "AnonymizationSpec",
     "BoundaryStats",
     "CacheMissingOfflineError",
+    "CatalogConfig",
     "ColumnSchema",
     "CorruptedCacheError",
     "DatasetCatalogError",
     "DatasetManifest",
     "FetchResult",
     "GH_ARCHIVE_COLUMNS",
+    "GITHUB_RELEASE_ASSET_MAX_BYTES",
     "ManifestDigestMismatchError",
     "ManifestError",
     "OrderReport",
@@ -96,6 +108,7 @@ __all__ = [
     "ProfileSpec",
     "ProvenanceSpec",
     "ReasonCode",
+    "ReleaseFetchResult",
     "RowMembershipMismatchError",
     "SchemaMismatchError",
     "SelectionSpec",
@@ -119,9 +132,11 @@ __all__ = [
     "default_cache_dir",
     "duckdb_type_to_arrow_type",
     "export_release_bundle",
+    "fetch_release_asset",
     "fetch_source",
     "find_catalog_root",
     "list_snapshots",
+    "load_config",
     "load_manifest",
     "load_snapshot",
     "materialize",

@@ -7,20 +7,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import duckdb
-
+from ltseq_datasets.config import VALID_VERIFY_MODES
 from ltseq_datasets.errors import (
     CacheMissingOfflineError,
     CorruptedCacheError,
+    ManifestError,
     OrderViolationError,
     ReasonCode,
     RowMembershipMismatchError,
     SchemaMismatchError,
-    VerificationError,
 )
 from ltseq_datasets.hashing import (
     compute_row_multiset_digest,
     compute_row_order_digest,
+    open_duckdb_spill_con,
     sha256_file,
 )
 from ltseq_datasets.manifest import (
@@ -156,6 +156,8 @@ def verify_parquet_order(
     *,
     null_order: str = "nulls_last",
     max_samples: int = 5,
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
 ) -> OrderReport:
     """Verify physical sort order of a Parquet file across intra-RG and cross-RG seams via DuckDB."""
     if null_order != "nulls_last":
@@ -178,7 +180,7 @@ def verify_parquet_order(
         return OrderReport(passed=True, intra_violations=0, seam_violations=0)
 
     qpath = sql_quote_str(str(path))
-    con = duckdb.connect(config={"preserve_insertion_order": "true"})
+    con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
         # Compute cross-RG seam global row indices (first row of every non-empty RG after the first).
         rg_rows = con.sql(
@@ -298,7 +300,13 @@ def verify_parquet_order(
     )
 
 
-def compute_boundary_stats(path: Path, key_column: str) -> BoundaryStats:
+def compute_boundary_stats(
+    path: Path,
+    key_column: str,
+    *,
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
+) -> BoundaryStats:
     """Compute exact run-length and boundary-density stats on ``key_column`` via DuckDB.
 
     Consecutive NULLs (and consecutive NaNs) form a single run; a transition
@@ -306,7 +314,7 @@ def compute_boundary_stats(path: Path, key_column: str) -> BoundaryStats:
     """
     qpath = sql_quote_str(str(path))
     qcol = sql_quote_ident(key_column)
-    con = duckdb.connect(config={"preserve_insertion_order": "true"})
+    con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
         agg = con.sql(
             f"WITH _n AS ("
@@ -367,8 +375,26 @@ def verify_variant_file(
     expected_schema: Sequence[ColumnSchema],
     *,
     is_cached_replay: bool = False,
+    verify_mode: str = "full",
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
 ) -> VariantVerificationResult:
-    """Verify a materialized Parquet variant against its manifest specification via DuckDB."""
+    """Verify a materialized Parquet variant against its manifest specification via DuckDB.
+
+    ``verify_mode`` controls cached replay cost:
+    - ``"full"``: verifies size, SHA-256, metadata, schema, sort order, canonical
+      row-order digest, row-multiset digest, and boundary stats.
+    - ``"sha256"``: only permitted on cached replay; cryptographically verifies
+      ``size_bytes`` + ``file_sha256`` plus Parquet metadata (schema, row count,
+      row groups) and skips redundant full-table scans on multi-GB files.
+    """
+    from ltseq_datasets.errors import VerificationError
+
+    if verify_mode not in VALID_VERIFY_MODES:
+        raise ManifestError(
+            f"Invalid verify_mode {verify_mode!r}; expected one of {sorted(VALID_VERIFY_MODES)}"
+        )
+
     if not path.is_file():
         raise CacheMissingOfflineError(
             f"Prepared variant {variant.name!r} not found at {path}",
@@ -427,12 +453,30 @@ def verify_variant_file(
             },
         )
 
+    if verify_mode == "sha256" and is_cached_replay:
+        return VariantVerificationResult(
+            variant=variant.name,
+            path=path,
+            size_bytes=actual_size,
+            row_count=actual_rows,
+            row_groups=actual_rgs,
+            file_sha256=actual_sha,
+            row_order_digest=variant.row_order_digest,
+            row_multiset_digest=variant.row_multiset_digest,
+            schema=actual_schema,
+            order_report=None,
+            boundary_stats=variant.boundary_stats,
+            extra={"verify_mode": "sha256"},
+        )
+
     order_report: OrderReport | None = None
     if variant.ordering.mode == "sorted":
         order_report = verify_parquet_order(
             path,
             variant.ordering.keys,
             null_order=variant.ordering.null_order,
+            spill_dir=spill_dir,
+            mem_limit=mem_limit,
         )
         if not order_report.passed:
             raise OrderViolationError(
@@ -440,7 +484,7 @@ def verify_variant_file(
                 details={"variant": variant.name, "order_report": order_report.to_dict()},
             )
 
-    actual_order_digest = compute_row_order_digest(path)
+    actual_order_digest = compute_row_order_digest(path, spill_dir=spill_dir, mem_limit=mem_limit)
     if actual_order_digest != variant.row_order_digest:
         raise mismatch_cls(
             f"row_order_digest mismatch for variant {variant.name!r}: "
@@ -452,7 +496,9 @@ def verify_variant_file(
             },
         )
 
-    actual_multiset_digest = compute_row_multiset_digest(path)
+    actual_multiset_digest = compute_row_multiset_digest(
+        path, spill_dir=spill_dir, mem_limit=mem_limit
+    )
     if actual_multiset_digest != variant.row_multiset_digest:
         raise mismatch_cls(
             f"row_multiset_digest mismatch for variant {variant.name!r}: "
@@ -464,7 +510,9 @@ def verify_variant_file(
             },
         )
 
-    boundary_stats = compute_boundary_stats(path, variant.boundary_stats.key_column)
+    boundary_stats = compute_boundary_stats(
+        path, variant.boundary_stats.key_column, spill_dir=spill_dir, mem_limit=mem_limit
+    )
     return VariantVerificationResult(
         variant=variant.name,
         path=path,
@@ -477,6 +525,7 @@ def verify_variant_file(
         schema=actual_schema,
         order_report=order_report,
         boundary_stats=boundary_stats,
+        extra={"verify_mode": "full"},
     )
 
 

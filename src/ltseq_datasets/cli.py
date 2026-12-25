@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ltseq_datasets.config import CatalogConfig, load_config
 from ltseq_datasets.errors import DatasetCatalogError
 from ltseq_datasets.fetch import fetch_source
 from ltseq_datasets.hashing import canonical_manifest_digest
@@ -19,7 +20,7 @@ from ltseq_datasets.manifest import (
     resolve_manifest,
     validate_catalog,
 )
-from ltseq_datasets.prepare import default_cache_dir, prepare_profile, verify_profile
+from ltseq_datasets.prepare import prepare_profile, verify_profile
 
 DEFAULT_SNAPSHOT = "v0.1.0"
 
@@ -68,6 +69,18 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_cli_config(args: argparse.Namespace, root: Path) -> CatalogConfig:
+    env_file = Path(args.env_file) if getattr(args, "env_file", None) else None
+    overrides: dict[str, Any] = {
+        "cache_dir": getattr(args, "cache_dir", None),
+        "offline": True if getattr(args, "offline", False) else None,
+        "skip_build": True if getattr(args, "skip_build", False) else None,
+        "verify_mode": getattr(args, "verify_mode", None),
+        "mem_limit": getattr(args, "mem_limit", None),
+    }
+    return load_config(catalog_root=root, env_file=env_file, cli_overrides=overrides)
+
+
 def _cmd_inspect(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
     manifest, digest, path = resolve_manifest(
@@ -76,7 +89,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         args.dataset_id,
         expected_manifest_digest=args.expected_manifest_digest,
     )
-    info = {
+    info: dict[str, Any] = {
         "status": "ok",
         "snapshot_id": manifest.snapshot_id,
         "dataset_id": manifest.dataset_id,
@@ -97,10 +110,13 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         ],
         "profiles": {
             pname: {
+                "tier": p.tier,
+                "distribution": p.distribution,
                 "selection": p.selection.strategy,
                 "row_group_size": p.row_group_size,
                 "variants": {
                     vname: {
+                        "release_asset_url": v.release_asset_url,
                         "row_count": v.row_count,
                         "row_groups": v.row_groups,
                         "size_bytes": v.size_bytes,
@@ -115,6 +131,8 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
             for pname, p in manifest.profiles.items()
         },
     }
+    if manifest.anonymization is not None:
+        info["anonymization"] = manifest.anonymization.to_dict()
     _emit(info, as_json=True)
     return 0
 
@@ -128,7 +146,7 @@ def _cmd_digest(args: argparse.Namespace) -> int:
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
-    cache_dir = Path(args.cache_dir) if args.cache_dir else default_cache_dir()
+    cfg = _load_cli_config(args, root)
     manifest, digest, _ = resolve_manifest(
         root,
         args.snapshot,
@@ -136,7 +154,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         expected_manifest_digest=args.expected_manifest_digest,
     )
     results = [
-        fetch_source(src, cache_dir, offline=args.offline).to_dict() for src in manifest.sources
+        fetch_source(src, cfg.cache_dir, offline=cfg.offline).to_dict() for src in manifest.sources
     ]
     _emit(
         {
@@ -148,7 +166,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
                 "dataset_id": manifest.dataset_id,
                 "manifest_digest": digest,
             },
-            "offline": args.offline,
+            "offline": cfg.offline,
             "sources": results,
         },
         as_json=True,
@@ -158,20 +176,29 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
 def _cmd_prepare(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
-    cache_dir = Path(args.cache_dir) if args.cache_dir else default_cache_dir()
+    cfg = _load_cli_config(args, root)
     manifest, digest, _ = resolve_manifest(
         root,
         args.snapshot,
         args.dataset_id,
         expected_manifest_digest=args.expected_manifest_digest,
     )
+    profile = manifest.profiles.get(args.profile)
+    tier = profile.tier if profile is not None else "D"
+    skip_build = cfg.should_skip_build(manifest.dataset_id, tier)
+    local_overrides = cfg.local_file_overrides_for_profile(manifest.dataset_id, args.profile)
     report = prepare_profile(
         manifest,
         digest,
         args.profile,
-        cache_dir,
-        offline=args.offline,
-        mem_limit=args.mem_limit,
+        cfg.cache_dir,
+        offline=cfg.offline,
+        skip_build=skip_build,
+        prefer_release=cfg.prefer_release,
+        rebuild_from_source=bool(args.rebuild_from_source),
+        verify_mode=cfg.verify_mode,
+        local_file_overrides=local_overrides,
+        mem_limit=cfg.mem_limit,
     )
     _emit(report, as_json=True)
     return 0
@@ -179,14 +206,23 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
-    cache_dir = Path(args.cache_dir) if args.cache_dir else default_cache_dir()
+    cfg = _load_cli_config(args, root)
     manifest, digest, _ = resolve_manifest(
         root,
         args.snapshot,
         args.dataset_id,
         expected_manifest_digest=args.expected_manifest_digest,
     )
-    report = verify_profile(manifest, digest, args.profile, cache_dir)
+    local_overrides = cfg.local_file_overrides_for_profile(manifest.dataset_id, args.profile)
+    report = verify_profile(
+        manifest,
+        digest,
+        args.profile,
+        cfg.cache_dir,
+        verify_mode=cfg.verify_mode,
+        local_file_overrides=local_overrides,
+        mem_limit=cfg.mem_limit,
+    )
     _emit(report, as_json=True)
     return 0
 
@@ -209,15 +245,29 @@ def _cmd_check_catalog(args: argparse.Namespace) -> int:
 
 def _cmd_export_release_metadata(args: argparse.Namespace) -> int:
     root = _resolve_root(args.catalog_root)
-    result = export_release_bundle(root, args.snapshot, Path(args.out))
+    cfg = _load_cli_config(args, root)
+    result = export_release_bundle(
+        root,
+        args.snapshot,
+        Path(args.out),
+        cache_dir=cfg.cache_dir if args.include_assets else None,
+        include_assets=bool(args.include_assets),
+    )
     if args.json:
         _emit(result, as_json=True)
     else:
-        print(
-            f"Exported metadata-only release bundle for {result['snapshot_id']} to {result['out_dir']}"
+        label = (
+            "release bundle (metadata + release_asset Parquet)"
+            if args.include_assets
+            else "metadata-only release bundle"
         )
+        print(f"Exported {label} for {result['snapshot_id']} to {result['out_dir']}")
         for f in result["files"]:
             print(f"  {f['sha256']}  {f['filename']} ({f['size_bytes']} bytes)")
+        if result.get("skipped_rebuild_only"):
+            print("Skipped rebuild_only variants:")
+            for item in result["skipped_rebuild_only"]:
+                print(f"  - {item}")
     return 0
 
 
@@ -228,6 +278,7 @@ def _add_common_dataset_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--cache-dir", default=None, help="Cache directory outside Git")
     parser.add_argument("--catalog-root", default=None, help="Catalog repository root")
+    parser.add_argument("--env-file", default=None, help="Path to a .env configuration file")
     parser.add_argument(
         "--expected-manifest-digest",
         default=None,
@@ -263,11 +314,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.set_defaults(func=_cmd_fetch)
 
     p_prep = sub.add_parser(
-        "prepare", help="Prepare and verify a dataset profile from cache/network"
+        "prepare", help="Prepare and verify a dataset profile from cache/release/source"
     )
     _add_common_dataset_args(p_prep)
     p_prep.add_argument("--profile", required=True, help="Profile name (e.g. small, large)")
     p_prep.add_argument("--offline", action="store_true")
+    p_prep.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="Require cached/override prepared Parquet files; never download or rebuild",
+    )
+    p_prep.add_argument(
+        "--rebuild-from-source",
+        action="store_true",
+        help="Bypass GitHub Release assets and rebuild from upstream raw sources",
+    )
+    p_prep.add_argument(
+        "--verify-mode",
+        choices=("full", "sha256"),
+        default=None,
+        help="Cached replay verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+    )
     p_prep.add_argument(
         "--mem-limit",
         default=None,
@@ -276,10 +343,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_prep.set_defaults(func=_cmd_prepare)
 
-    p_mat = sub.add_parser("materialize", help="Fetch, prepare, and verify a dataset profile")
+    p_mat = sub.add_parser(
+        "materialize", help="Fetch (release or source), prepare, and verify a dataset profile"
+    )
     _add_common_dataset_args(p_mat)
     p_mat.add_argument("--profile", required=True, help="Profile name (e.g. small, large)")
     p_mat.add_argument("--offline", action="store_true")
+    p_mat.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="Require cached/override prepared Parquet files; never download or rebuild",
+    )
+    p_mat.add_argument(
+        "--rebuild-from-source",
+        action="store_true",
+        help="Bypass GitHub Release assets and rebuild from upstream raw sources",
+    )
+    p_mat.add_argument(
+        "--verify-mode",
+        choices=("full", "sha256"),
+        default=None,
+        help="Cached replay verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+    )
     p_mat.add_argument(
         "--mem-limit",
         default=None,
@@ -291,6 +376,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver = sub.add_parser("verify", help="Verify cached prepared variants for a profile")
     _add_common_dataset_args(p_ver)
     p_ver.add_argument("--profile", required=True, help="Profile name (e.g. small, large)")
+    p_ver.add_argument(
+        "--verify-mode",
+        choices=("full", "sha256"),
+        default=None,
+        help="Verification mode (default: full or LTSEQ_DATASETS_VERIFY_MODE)",
+    )
     p_ver.set_defaults(func=_cmd_verify)
 
     p_chk = sub.add_parser(
@@ -302,12 +393,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_exp = sub.add_parser(
         "export-release-metadata",
-        help="Export metadata-only GitHub Release assets (no data files)",
+        help="Export GitHub Release metadata (and optionally verified release_asset Parquet files)",
     )
     p_exp.add_argument(
         "--snapshot", default=DEFAULT_SNAPSHOT, help=f"Snapshot ID (default: {DEFAULT_SNAPSHOT})"
     )
-    p_exp.add_argument("--out", required=True, help="Output directory for metadata assets")
+    p_exp.add_argument("--out", required=True, help="Output directory for release assets")
+    p_exp.add_argument("--cache-dir", default=None, help="Cache directory containing built assets")
+    p_exp.add_argument("--env-file", default=None, help="Path to a .env configuration file")
+    p_exp.add_argument(
+        "--include-assets",
+        action="store_true",
+        help="Verify and copy release_asset Parquet files (< 2 GiB each); skip rebuild_only profiles",
+    )
     p_exp.add_argument("--catalog-root", default=None)
     p_exp.add_argument("--json", action="store_true")
     p_exp.set_defaults(func=_cmd_export_release_metadata)

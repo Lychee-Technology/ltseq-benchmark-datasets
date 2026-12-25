@@ -14,13 +14,17 @@ from typing import Any
 import duckdb
 
 from ltseq_datasets import __version__
+from ltseq_datasets.config import VALID_VERIFY_MODES
 from ltseq_datasets.errors import (
+    CacheMissingOfflineError,
     CorruptedCacheError,
     ManifestError,
     VerificationError,
 )
-from ltseq_datasets.fetch import FetchResult, fetch_source
+from ltseq_datasets.fetch import FetchResult, ReleaseFetchResult, fetch_release_asset, fetch_source
+from ltseq_datasets.hashing import open_duckdb_spill_con
 from ltseq_datasets.manifest import (
+    AnonymizationSpec,
     DatasetManifest,
     OrderingSpec,
     PhysicalLayoutSpec,
@@ -55,39 +59,13 @@ def tool_versions() -> dict[str, str]:
     }
 
 
-def _memory_ceiling_bytes() -> int | None:
-    """Best-effort detection of cgroup/host memory ceiling for DuckDB spill sizing."""
-    candidates: list[int] = []
-    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
-        with contextlib.suppress(OSError, ValueError):
-            raw = Path(path).read_text(encoding="utf-8").strip()
-            if raw != "max":
-                val = int(raw)
-                if val < (1 << 62):
-                    candidates.append(val)
-    with contextlib.suppress(OSError, ValueError, AttributeError):
-        candidates.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
-    return min(candidates) if candidates else None
-
-
 def _connect_duckdb(
     *,
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
 ) -> duckdb.DuckDBPyConnection:
     """Open a DuckDB connection configured for deterministic Parquet writes and disk spilling."""
-    config: dict[str, str] = {"preserve_insertion_order": "true"}
-    if spill_dir is not None:
-        spill_dir.mkdir(parents=True, exist_ok=True)
-        config["temp_directory"] = str(spill_dir)
-    if mem_limit:
-        config["memory_limit"] = mem_limit
-    else:
-        ceiling = _memory_ceiling_bytes()
-        if ceiling is not None:
-            limit_mb = max(1, int(ceiling * 0.6 / (1024**2)))
-            config["memory_limit"] = f"{limit_mb}MB"
-    return duckdb.connect(config=config)
+    return open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
 
 
 def _parquet_copy_options(layout: PhysicalLayoutSpec, row_group_size: int) -> str:
@@ -125,26 +103,85 @@ def _union_tagged_sql(
     return " UNION ALL ".join(parts)
 
 
+def _apply_anonymization_sql(
+    union_sql: str,
+    columns: Sequence[str],
+    anonymization: AnonymizationSpec,
+) -> str:
+    """Apply deterministic Option 1A pseudonymization across the full unioned stream.
+
+    Runs prior to profile selection (``full`` / ``uniform_stride``) so surrogate
+    IDs and tokens are globally consistent across all source files and profiles.
+    Preserves ``event_type``, ``public``, and real ``created_at`` verbatim.
+    """
+    if anonymization.method != "gh_archive_pseudonymize_v1":
+        raise ManifestError(f"Unsupported anonymization method {anonymization.method!r}")
+
+    salt = sql_quote_str(anonymization.salt)
+    col_expr_map = {
+        "id": "__s_id AS id",
+        "actor_id": "__s_actor_id AS actor_id",
+        "actor_login": (
+            f"'actor_' || substr(sha256({salt} || ':al:' || CAST(__s_actor_id AS VARCHAR)), 1, 12) "
+            "AS actor_login"
+        ),
+        "repo_id": "__s_repo_id AS repo_id",
+        "repo_name": (
+            f"'owner_' || substr(sha256({salt} || ':ro_tok:' || CAST(__s_owner_id AS VARCHAR)), 1, 10) "
+            f"|| '/repo_' || substr(sha256({salt} || ':rn_tok:' || CAST(__s_repo_id AS VARCHAR)), 1, 12) "
+            "AS repo_name"
+        ),
+        "org_id": "__s_org_id AS org_id",
+        "org_login": (
+            "CASE WHEN __s_org_login IS NULL THEN NULL ELSE "
+            f"'org_' || substr(sha256({salt} || ':ol_tok:' || CAST(__s_org_login AS VARCHAR)), 1, 12) "
+            "END AS org_login"
+        ),
+    }
+    projected = ", ".join(col_expr_map.get(c, sql_quote_ident(c)) for c in columns)
+    return (
+        f"SELECT {projected}, {_TIE_FILE_COL}, {_TIE_ROW_COL} "
+        "FROM ("
+        "SELECT *, "
+        f"CAST(row_number() OVER (ORDER BY {_TIE_FILE_COL} ASC, {_TIE_ROW_COL} ASC) AS BIGINT) AS __s_id, "
+        f"CAST(DENSE_RANK() OVER (ORDER BY sha256({salt} || ':a:' || CAST(actor_id AS VARCHAR))) AS BIGINT) AS __s_actor_id, "
+        f"CAST(DENSE_RANK() OVER (ORDER BY sha256({salt} || ':r:' || CAST(repo_id AS VARCHAR))) AS BIGINT) AS __s_repo_id, "
+        f"CAST(DENSE_RANK() OVER (ORDER BY sha256({salt} || ':ro:' || split_part(repo_name, '/', 1))) AS BIGINT) AS __s_owner_id, "
+        "CASE WHEN org_id IS NULL THEN NULL ELSE "
+        f"CAST(DENSE_RANK() OVER (ORDER BY CASE WHEN org_id IS NULL THEN NULL ELSE sha256({salt} || ':o:' || CAST(org_id AS VARCHAR)) END NULLS LAST) AS BIGINT) "
+        "END AS __s_org_id, "
+        "CASE WHEN org_login IS NULL THEN NULL ELSE "
+        f"CAST(DENSE_RANK() OVER (ORDER BY CASE WHEN org_login IS NULL THEN NULL ELSE sha256({salt} || ':ol:' || org_login) END NULLS LAST) AS BIGINT) "
+        "END AS __s_org_login "
+        f"FROM ({union_sql}) AS _raw_union"
+        ") AS _anon"
+    )
+
+
 def _build_variant_sql(
     con: duckdb.DuckDBPyConnection,
     source_queries: Sequence[str],
     columns: Sequence[str],
     selection: SelectionSpec,
     ordering: OrderingSpec,
+    *,
+    anonymization: AnonymizationSpec | None = None,
 ) -> str:
     """Build the final deterministic DuckDB ``SELECT`` query for a variant."""
-    union_sql = _union_tagged_sql(source_queries, columns)
+    base_sql = _union_tagged_sql(source_queries, columns)
+    if anonymization is not None:
+        base_sql = _apply_anonymization_sql(base_sql, columns, anonymization)
     col_list = ", ".join(sql_quote_ident(c) for c in columns)
 
     if selection.strategy == "full":
-        selected_sql = union_sql
+        selected_sql = base_sql
     elif selection.strategy == "uniform_stride":
         assert selection.target_rows is not None
         target = selection.target_rows
-        total_rows_res = con.sql(f"SELECT count(*) FROM ({union_sql}) AS _u").fetchall()
+        total_rows_res = con.sql(f"SELECT count(*) FROM ({base_sql}) AS _u").fetchall()
         total_rows = int(total_rows_res[0][0]) if total_rows_res else 0
         if target >= total_rows:
-            selected_sql = union_sql
+            selected_sql = base_sql
         else:
             selected_sql = (
                 f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL} "
@@ -152,7 +189,7 @@ def _build_variant_sql(
                 f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL}, "
                 f"row_number() OVER (ORDER BY {_TIE_FILE_COL} ASC, {_TIE_ROW_COL} ASC) - 1 "
                 f"AS {_GLOBAL_RID_COL} "
-                f"FROM ({union_sql}) AS _u"
+                f"FROM ({base_sql}) AS _u"
                 ") AS _numbered "
                 f"INNER JOIN ("
                 f"SELECT (i * {total_rows}) // {target} AS {_GLOBAL_RID_COL} "
@@ -183,6 +220,7 @@ def materialize_variant_with_duckdb(
     row_group_size: int,
     dest: Path,
     *,
+    anonymization: AnonymizationSpec | None = None,
     spill_dir: Path | None = None,
     mem_limit: str | None = None,
 ) -> None:
@@ -203,7 +241,14 @@ def materialize_variant_with_duckdb(
                 f"SELECT * FROM ({source_queries[0]}) AS _s LIMIT 0"
             ).description
         ]
-        variant_sql = _build_variant_sql(con, source_queries, columns, selection, ordering)
+        variant_sql = _build_variant_sql(
+            con,
+            source_queries,
+            columns,
+            selection,
+            ordering,
+            anonymization=anonymization,
+        )
         copy_opts = _parquet_copy_options(layout, row_group_size)
         con.execute(f"COPY ({variant_sql}) TO {sql_quote_str(str(part))} ({copy_opts})")
         os.replace(part, dest)
@@ -329,15 +374,46 @@ def _check_existing_prepared(
     manifest_digest: str,
     profile_name: str,
     profile: ProfileSpec,
+    *,
+    verify_mode: str = "full",
+    local_file_overrides: dict[str, Path] | None = None,
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
 ) -> tuple[dict[str, VariantVerificationResult], dict[str, Path]]:
-    """Verify any already-cached prepared variant files.
+    """Verify any already-cached (or explicitly overridden) prepared variant files.
 
-    Raises :class:`CorruptedCacheError` if an existing prepared file is corrupt
-    or mismatches its manifest digests (never silently rebuilds over corruption).
+    - Raises :class:`CorruptedCacheError` if an existing prepared file is corrupt
+      or mismatches its manifest digests (never silently rebuilds over corruption).
+    - Raises :class:`CacheMissingOfflineError` if an explicit local override path
+      is configured for a variant but does not exist on disk.
     """
     verified: dict[str, VariantVerificationResult] = {}
     missing_paths: dict[str, Path] = {}
+    overrides = local_file_overrides or {}
     for vname, variant in profile.variants.items():
+        override = overrides.get(vname.lower())
+        if override is not None:
+            if not override.is_file():
+                raise CacheMissingOfflineError(
+                    f"Configured local file override missing for "
+                    f"{manifest.dataset_id}/{profile_name}/{vname}: {override}",
+                    details={
+                        "dataset_id": manifest.dataset_id,
+                        "profile": profile_name,
+                        "variant": vname,
+                        "configured_local_file": str(override),
+                    },
+                )
+            verified[vname] = verify_variant_file(
+                override,
+                variant,
+                manifest.schema,
+                is_cached_replay=True,
+                verify_mode=verify_mode,
+                spill_dir=spill_dir,
+                mem_limit=mem_limit,
+            )
+            continue
         vpath = prepared_variant_path(cache_dir, manifest, manifest_digest, profile_name, variant)
         if vpath.exists():
             res = verify_variant_file(
@@ -345,6 +421,9 @@ def _check_existing_prepared(
                 variant,
                 manifest.schema,
                 is_cached_replay=True,
+                verify_mode=verify_mode,
+                spill_dir=spill_dir,
+                mem_limit=mem_limit,
             )
             verified[vname] = res
         else:
@@ -357,18 +436,36 @@ def verify_profile(
     manifest_digest: str,
     profile_name: str,
     cache_dir: Path,
+    *,
+    verify_mode: str = "full",
+    local_file_overrides: dict[str, Path] | None = None,
+    mem_limit: str | None = None,
 ) -> dict[str, Any]:
     """Verify all cached prepared variant files for a profile."""
+    if verify_mode not in VALID_VERIFY_MODES:
+        raise ManifestError(
+            f"Invalid verify_mode {verify_mode!r}; expected one of {sorted(VALID_VERIFY_MODES)}"
+        )
     profile = _get_profile(manifest, profile_name)
+    spill_dir = cache_dir / ".duckdb_spill"
+    overrides = local_file_overrides or {}
     t0 = time.perf_counter()
     results: dict[str, VariantVerificationResult] = {}
     for vname, variant in profile.variants.items():
-        vpath = prepared_variant_path(cache_dir, manifest, manifest_digest, profile_name, variant)
+        override = overrides.get(vname.lower())
+        vpath = (
+            override
+            if override is not None
+            else prepared_variant_path(cache_dir, manifest, manifest_digest, profile_name, variant)
+        )
         results[vname] = verify_variant_file(
             vpath,
             variant,
             manifest.schema,
             is_cached_replay=True,
+            verify_mode=verify_mode,
+            spill_dir=spill_dir,
+            mem_limit=mem_limit,
         )
     if "original" in results and "ordered" in results:
         verify_original_and_ordered_membership(results["original"], results["ordered"])
@@ -382,7 +479,10 @@ def verify_profile(
             "dataset_id": manifest.dataset_id,
             "manifest_digest": manifest_digest,
             "profile": profile_name,
+            "tier": profile.tier,
+            "distribution": profile.distribution,
         },
+        "verify_mode": verify_mode,
         "tool_versions": tool_versions(),
         "timing_seconds": {"verify_prepared": round(verify_seconds, 6)},
         "variants": {k: v.to_dict() for k, v in results.items()},
@@ -396,73 +496,162 @@ def prepare_profile(
     cache_dir: Path,
     *,
     offline: bool = False,
-    timeout_seconds: float = 60.0,
+    skip_build: bool = False,
+    prefer_release: bool = True,
+    rebuild_from_source: bool = False,
+    verify_mode: str = "full",
+    local_file_overrides: dict[str, Path] | None = None,
+    timeout_seconds: float = 120.0,
     mem_limit: str | None = None,
 ) -> dict[str, Any]:
-    """Fetch (if needed), convert/sort via DuckDB, and verify all variants of a profile."""
+    """Resolve a profile via local cache/override, GitHub Release asset, or DuckDB rebuild."""
+    if verify_mode not in VALID_VERIFY_MODES:
+        raise ManifestError(
+            f"Invalid verify_mode {verify_mode!r}; expected one of {sorted(VALID_VERIFY_MODES)}"
+        )
     profile = _get_profile(manifest, profile_name)
+    spill_dir = cache_dir / ".duckdb_spill"
     t_total_start = time.perf_counter()
 
     timings: dict[str, float] = {
         "fetch": 0.0,
+        "fetch_release": 0.0,
         "verify_raw": 0.0,
         "prepare_original": 0.0,
         "prepare_ordered": 0.0,
         "verify_prepared": 0.0,
     }
     fetch_results: list[FetchResult] = []
+    release_fetches: list[ReleaseFetchResult] = []
     t_check = time.perf_counter()
     verified_variants, missing_paths = _check_existing_prepared(
-        cache_dir, manifest, manifest_digest, profile_name, profile
+        cache_dir,
+        manifest,
+        manifest_digest,
+        profile_name,
+        profile,
+        verify_mode=verify_mode,
+        local_file_overrides=local_file_overrides,
+        spill_dir=spill_dir,
+        mem_limit=mem_limit,
     )
     timings["verify_prepared"] += time.perf_counter() - t_check
 
     all_replayed = len(missing_paths) == 0
+    materialization_modes: dict[str, str] = {vname: "cached_replay" for vname in verified_variants}
+
     if not all_replayed:
-        for src in manifest.sources:
-            fres = fetch_source(src, cache_dir, offline=offline, timeout_seconds=timeout_seconds)
-            fetch_results.append(fres)
-            timings["fetch"] += fres.fetch_seconds
-            timings["verify_raw"] += fres.verify_seconds
+        if skip_build:
+            missing_desc = {k: str(v) for k, v in sorted(missing_paths.items())}
+            raise CacheMissingOfflineError(
+                f"Prepared cache missing for {manifest.dataset_id}/{profile_name} "
+                f"(tier={profile.tier}) with skip_build enabled; rebuild locally or configure "
+                "LTSEQ_DATASETS_LOCAL_FILE_<DATASET_ID>__<PROFILE>__<VARIANT>",
+                details={
+                    "dataset_id": manifest.dataset_id,
+                    "profile": profile_name,
+                    "tier": profile.tier,
+                    "distribution": profile.distribution,
+                    "missing_variants": missing_desc,
+                },
+            )
 
-        sources_and_paths = [
-            (src, fres.path) for src, fres in zip(manifest.sources, fetch_results, strict=True)
-        ]
-        spill_dir = cache_dir / ".duckdb_spill"
-
+        release_candidates: dict[str, Path] = {}
+        rebuild_candidates: dict[str, Path] = {}
         for vname, vpath in missing_paths.items():
             variant = profile.variants[vname]
-            t_prep = time.perf_counter()
-            materialize_variant_with_duckdb(
-                sources_and_paths,
-                profile.selection,
-                variant.ordering,
-                manifest.physical_layout,
-                profile.row_group_size,
-                vpath,
-                spill_dir=spill_dir,
-                mem_limit=mem_limit,
-            )
-            elapsed = time.perf_counter() - t_prep
-            timing_key = f"prepare_{vname}"
-            timings[timing_key] = timings.get(timing_key, 0.0) + elapsed
+            if (
+                profile.distribution == "release_asset"
+                and prefer_release
+                and not rebuild_from_source
+                and variant.release_asset_url
+            ):
+                release_candidates[vname] = vpath
+            else:
+                rebuild_candidates[vname] = vpath
 
-        t_verify = time.perf_counter()
-        for vname in missing_paths:
+        for vname, vpath in release_candidates.items():
             variant = profile.variants[vname]
-            vpath = missing_paths[vname]
+            rfres = fetch_release_asset(
+                variant,
+                vpath,
+                offline=offline,
+                timeout_seconds=timeout_seconds,
+            )
+            release_fetches.append(rfres)
+            timings["fetch_release"] += rfres.fetch_seconds
+            t_verify = time.perf_counter()
             verified_variants[vname] = verify_variant_file(
                 vpath,
                 variant,
                 manifest.schema,
-                is_cached_replay=False,
+                is_cached_replay=(verify_mode == "sha256"),
+                verify_mode=verify_mode,
+                spill_dir=spill_dir,
+                mem_limit=mem_limit,
             )
-        timings["verify_prepared"] += time.perf_counter() - t_verify
+            timings["verify_prepared"] += time.perf_counter() - t_verify
+            materialization_modes[vname] = "release_asset"
+
+        if rebuild_candidates:
+            for src in manifest.sources:
+                fres = fetch_source(
+                    src, cache_dir, offline=offline, timeout_seconds=timeout_seconds
+                )
+                fetch_results.append(fres)
+                timings["fetch"] += fres.fetch_seconds
+                timings["verify_raw"] += fres.verify_seconds
+
+            sources_and_paths = [
+                (src, fres.path) for src, fres in zip(manifest.sources, fetch_results, strict=True)
+            ]
+
+            for vname, vpath in rebuild_candidates.items():
+                variant = profile.variants[vname]
+                t_prep = time.perf_counter()
+                materialize_variant_with_duckdb(
+                    sources_and_paths,
+                    profile.selection,
+                    variant.ordering,
+                    manifest.physical_layout,
+                    profile.row_group_size,
+                    vpath,
+                    anonymization=manifest.anonymization,
+                    spill_dir=spill_dir,
+                    mem_limit=mem_limit,
+                )
+                elapsed = time.perf_counter() - t_prep
+                timing_key = f"prepare_{vname}"
+                timings[timing_key] = timings.get(timing_key, 0.0) + elapsed
+
+            t_verify = time.perf_counter()
+            for vname in rebuild_candidates:
+                variant = profile.variants[vname]
+                vpath = rebuild_candidates[vname]
+                verified_variants[vname] = verify_variant_file(
+                    vpath,
+                    variant,
+                    manifest.schema,
+                    is_cached_replay=False,
+                    verify_mode="full",
+                    spill_dir=spill_dir,
+                    mem_limit=mem_limit,
+                )
+                materialization_modes[vname] = "rebuilt_from_source"
+            timings["verify_prepared"] += time.perf_counter() - t_verify
 
     if "original" in verified_variants and "ordered" in verified_variants:
         verify_original_and_ordered_membership(
             verified_variants["original"], verified_variants["ordered"]
         )
+
+    distinct_modes = set(materialization_modes.values())
+    if all_replayed:
+        overall_mode = "cached_replay"
+    elif len(distinct_modes) == 1:
+        overall_mode = next(iter(distinct_modes))
+    else:
+        overall_mode = "mixed"
 
     total_seconds = time.perf_counter() - t_total_start
     timings["total_preparation"] = total_seconds
@@ -477,12 +666,18 @@ def prepare_profile(
             "dataset_id": manifest.dataset_id,
             "manifest_digest": manifest_digest,
             "profile": profile_name,
+            "tier": profile.tier,
+            "distribution": profile.distribution,
         },
         "offline": offline,
+        "skip_build": skip_build,
+        "verify_mode": verify_mode,
         "replayed_from_prepared_cache": all_replayed,
+        "materialization_mode": overall_mode,
         "tool_versions": tool_versions(),
         "timing_seconds": rounded_timings,
         "sources": [fr.to_dict() for fr in fetch_results],
+        "release_fetches": [rf.to_dict() for rf in release_fetches],
         "variants": {k: v.to_dict() for k, v in verified_variants.items()},
     }
     _write_receipt(receipt_path(cache_dir, manifest, manifest_digest, profile_name), report)
@@ -497,8 +692,13 @@ def materialize(
     cache_dir: Path | None = None,
     *,
     offline: bool = False,
+    skip_build: bool = False,
+    prefer_release: bool = True,
+    rebuild_from_source: bool = False,
+    verify_mode: str = "full",
+    local_file_overrides: dict[str, Path] | None = None,
     expected_manifest_digest: str | None = None,
-    timeout_seconds: float = 60.0,
+    timeout_seconds: float = 120.0,
     mem_limit: str | None = None,
 ) -> dict[str, Any]:
     """High-level entry point for consumers such as ``Lychee-Technology/ltseq#599``."""
@@ -515,6 +715,11 @@ def materialize(
         profile_name,
         resolved_cache,
         offline=offline,
+        skip_build=skip_build,
+        prefer_release=prefer_release,
+        rebuild_from_source=rebuild_from_source,
+        verify_mode=verify_mode,
+        local_file_overrides=local_file_overrides,
         timeout_seconds=timeout_seconds,
         mem_limit=mem_limit,
     )

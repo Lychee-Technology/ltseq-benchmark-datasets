@@ -2,13 +2,50 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import struct
 from pathlib import Path
 from typing import Any
 
 import duckdb
+
+
+def memory_ceiling_bytes() -> int | None:
+    """Best-effort detection of cgroup/host memory ceiling for DuckDB spill sizing."""
+    candidates: list[int] = []
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        with contextlib.suppress(OSError, ValueError):
+            raw = Path(path).read_text(encoding="utf-8").strip()
+            if raw != "max":
+                val = int(raw)
+                if val < (1 << 62):
+                    candidates.append(val)
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        candidates.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    return min(candidates) if candidates else None
+
+
+def open_duckdb_spill_con(
+    *,
+    spill_dir: Path | None = None,
+    mem_limit: str | None = None,
+) -> duckdb.DuckDBPyConnection:
+    """Open a DuckDB connection configured for deterministic ordering and disk spilling."""
+    config: dict[str, str] = {"preserve_insertion_order": "true"}
+    if spill_dir is not None:
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        config["temp_directory"] = str(spill_dir)
+    if mem_limit:
+        config["memory_limit"] = mem_limit
+    else:
+        ceiling = memory_ceiling_bytes()
+        if ceiling is not None:
+            limit_mb = max(1, int(ceiling * 0.6 / (1024**2)))
+            config["memory_limit"] = f"{limit_mb}MB"
+    return duckdb.connect(config=config)
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
@@ -72,19 +109,12 @@ def _hash_schema(hasher: hashlib._Hash, schema: tuple[Any, ...]) -> None:
     hasher.update(raw)
 
 
-def _open_hash_con(spill_dir: Path | None) -> duckdb.DuckDBPyConnection:
-    config: dict[str, str] = {"preserve_insertion_order": "true"}
-    if spill_dir is not None:
-        spill_dir.mkdir(parents=True, exist_ok=True)
-        config["temp_directory"] = str(spill_dir)
-    return duckdb.connect(config=config)
-
-
 def compute_row_order_digest(
     path: Path,
     *,
     batch_size: int = 65_536,
     spill_dir: Path | None = None,
+    mem_limit: str | None = None,
 ) -> str:
     """Compute a deterministic, order-sensitive SHA-256 digest of schema and rows via DuckDB.
 
@@ -103,7 +133,7 @@ def compute_row_order_digest(
 
     row_expr = " || '|' || ".join(_canonical_col_expr(c.name, c.arrow_type) for c in schema)
     qpath = sql_quote_str(str(path))
-    con = _open_hash_con(spill_dir)
+    con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
         blocks = con.sql(
             f"WITH _r AS ("
@@ -130,6 +160,7 @@ def compute_row_multiset_digest(
     *,
     batch_size: int = 65_536,
     spill_dir: Path | None = None,
+    mem_limit: str | None = None,
 ) -> str:
     """Compute an exact, order-independent, multiplicity-preserving row digest via DuckDB.
 
@@ -148,7 +179,7 @@ def compute_row_multiset_digest(
 
     row_expr = " || '|' || ".join(_canonical_col_expr(c.name, c.arrow_type) for c in schema)
     qpath = sql_quote_str(str(path))
-    con = _open_hash_con(spill_dir)
+    con = open_duckdb_spill_con(spill_dir=spill_dir, mem_limit=mem_limit)
     try:
         blocks = con.sql(
             f"WITH _r AS ("
