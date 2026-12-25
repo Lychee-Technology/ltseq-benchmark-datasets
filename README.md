@@ -129,7 +129,8 @@ except DatasetCatalogError as exc:
 ## Documentation
 
 - [ATTRIBUTION.md](ATTRIBUTION.md) — data sources, terms of use, Option 1A GH Archive pseudonymization, and takedown notice
-- [CHANGELOG.md](CHANGELOG.md) — snapshot release notes and tagging/Release publishing procedure
+- [CHANGELOG.md](CHANGELOG.md) — snapshot release notes and automated GitHub Actions / manual Release publishing procedure
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) — tag-triggered / `workflow_dispatch` matrix workflow to build, verify, and upload Tier D/B Release assets (`dry_run` supported; keeps daily PR CI offline-only)
 - [docs/SOURCE_EVALUATION.md](docs/SOURCE_EVALUATION.md) — source selection rationale and ClickBench removal
 - [docs/NYC_TLC_2020_2026_SURVEY.md](docs/NYC_TLC_2020_2026_SURVEY.md) — empirical survey of all 327 NYC TLC files (`2020-01`..`2026-10`) and schema breaks
 - [docs/MANIFEST_CONTRACT.md](docs/MANIFEST_CONTRACT.md) — manifest v1 schema, `.env` config contract, canonical digests, `#599` interface, and error codes

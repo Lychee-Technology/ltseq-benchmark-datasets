@@ -29,15 +29,20 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 
 ### Post-merge Tagging & GitHub Release Publishing
 
-After merging to `main`, create the independent snapshot tag and publish the Release containing metadata + all verified `release_asset` Parquet files (each `< 2 GiB`, skipping Tier C `rebuild_only`):
+Pushing a semver tag (`v*.*.*`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which uses per-dataset matrix jobs + runner disk cleanup + `$RUNNER_TEMP` SSD cache + `--mem-limit 8GB` to deterministically build, SHA-256-verify, and upload all `release_asset` Parquet files (skipping Tier C `rebuild_only`), metadata JSONs, and a combined `SHA256SUMS.txt`. You can also dry-run it manually via `workflow_dispatch` with `dry_run=true`.
+
+After merging to `main`, create the independent snapshot tag:
 
 ```bash
 git checkout main
 git pull --ff-only
 git tag -a v0.1.0 -m "Benchmark dataset catalog snapshot v0.1.0 (Tiers D/B release assets + Tier C rebuild_only)"
 git push origin v0.1.0
+```
 
-# Export metadata + verified release_asset Parquet files (requires pre-populated cache)
+Manual local export remains available as well:
+
+```bash
 uv run ltseq-datasets export-release-metadata \
   --snapshot v0.1.0 \
   --include-assets \

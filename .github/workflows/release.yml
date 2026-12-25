@@ -1,0 +1,284 @@
+name: Release Dataset Assets
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      snapshot_id:
+        description: "Snapshot tag under manifests/snapshots/ (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+        type: string
+      mem_limit:
+        description: "DuckDB memory_limit override (e.g. 8GB for public 16GB runners, 4GB for private 7GB runners)"
+        required: false
+        default: "8GB"
+        type: string
+      dry_run:
+        description: "Build and verify all release_asset Parquet files without creating/uploading a GitHub Release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  plan-and-metadata:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      snapshot_id: ${{ steps.resolve.outputs.snapshot_id }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Validate catalog manifests
+        run: uv run --frozen ltseq-datasets check-catalog
+
+      - name: Resolve snapshot and build dataset matrix
+        id: resolve
+        env:
+          INPUT_SNAPSHOT_ID: ${{ inputs.snapshot_id }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          uv run --frozen python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          snapshot_id = (
+              os.environ["INPUT_SNAPSHOT_ID"].strip()
+              if event == "workflow_dispatch"
+              else os.environ["REF_NAME"].strip()
+          )
+          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", snapshot_id):
+              raise SystemExit(f"Invalid snapshot_id: {snapshot_id!r}")
+
+          dry_run = "true" if os.environ.get("INPUT_DRY_RUN", "").lower() == "true" else "false"
+          snap_dir = Path("manifests/snapshots") / snapshot_id
+          snap_index = json.loads((snap_dir / "snapshot.json").read_text(encoding="utf-8"))
+
+          include = []
+          for entry in snap_index["datasets"]:
+              manifest = json.loads((snap_dir / entry["manifest_file"]).read_text(encoding="utf-8"))
+              release_profiles = [
+                  pname
+                  for pname in sorted(manifest["profiles"])
+                  if manifest["profiles"][pname].get("distribution", "release_asset")
+                  == "release_asset"
+              ]
+              if release_profiles:
+                  include.append(
+                      {
+                          "dataset_id": manifest["dataset_id"],
+                          "profiles": ",".join(release_profiles),
+                      }
+                  )
+
+          if not include:
+              raise SystemExit(f"No release_asset profiles found in snapshot {snapshot_id}")
+
+          out_path = Path(os.environ["GITHUB_OUTPUT"])
+          with out_path.open("a", encoding="utf-8") as f:
+              f.write(f"snapshot_id={snapshot_id}\n")
+              f.write(f"dry_run={dry_run}\n")
+              f.write(f"matrix={json.dumps({'include': include}, separators=(',', ':'))}\n")
+          print(f"Resolved snapshot={snapshot_id}, dry_run={dry_run}, jobs={len(include)}")
+          for item in include:
+              print(f"  - {item['dataset_id']}: profiles={item['profiles']}")
+          PY
+
+      - name: Export metadata bundle
+        env:
+          SNAPSHOT_ID: ${{ steps.resolve.outputs.snapshot_id }}
+        run: |
+          uv run --frozen ltseq-datasets export-release-metadata \
+            --snapshot "$SNAPSHOT_ID" \
+            --out "$RUNNER_TEMP/release-meta"
+
+      - name: Create or update draft release and upload metadata
+        if: steps.resolve.outputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ID: ${{ steps.resolve.outputs.snapshot_id }}
+        run: |
+          if ! gh release view "$SNAPSHOT_ID" >/dev/null 2>&1; then
+            gh release create "$SNAPSHOT_ID" \
+              --draft \
+              --title "$SNAPSHOT_ID" \
+              --notes "Automated snapshot release for $SNAPSHOT_ID (metadata + verified Tier D/B Parquet v2 + ZSTD assets < 2 GiB each). Tier C rebuild_only profiles are excluded."
+          fi
+          shopt -s nullglob
+          META_FILES=("$RUNNER_TEMP/release-meta/"*.json)
+          gh release upload "$SNAPSHOT_ID" "${META_FILES[@]}" --clobber
+
+  build-release-assets:
+    needs: plan-and-metadata
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan-and-metadata.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: true
+
+      - name: Free unused runner disk space
+        run: |
+          echo "=== Disk before cleanup ==="
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost
+          echo "=== Disk after cleanup ==="
+          df -h
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Build and verify release_asset profiles
+        env:
+          SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
+          DATASET_ID: ${{ matrix.dataset_id }}
+          PROFILES: ${{ matrix.profiles }}
+          MEM_LIMIT: ${{ inputs.mem_limit || '8GB' }}
+        run: |
+          CACHE_DIR="$RUNNER_TEMP/ltseq-cache"
+          REPORT_DIR="$RUNNER_TEMP/reports"
+          mkdir -p "$CACHE_DIR" "$REPORT_DIR"
+
+          IFS=',' read -r -a PROFILE_LIST <<< "$PROFILES"
+          for profile in "${PROFILE_LIST[@]}"; do
+            echo "=== Materializing ${DATASET_ID}/${profile} (mem_limit=${MEM_LIMIT}) ==="
+            uv run --frozen ltseq-datasets prepare "$DATASET_ID" \
+              --snapshot "$SNAPSHOT_ID" \
+              --profile "$profile" \
+              --rebuild-from-source \
+              --mem-limit "$MEM_LIMIT" \
+              --cache-dir "$CACHE_DIR" \
+              --json > "$REPORT_DIR/${profile}.json"
+          done
+
+          # Immediately free raw upstream downloads and DuckDB spill directory.
+          rm -rf "$CACHE_DIR/raw" "$CACHE_DIR/.duckdb_spill"
+          echo "=== Disk after raw/spill cleanup ==="
+          df -h
+
+          uv run --frozen python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          max_bytes = 2 * 1024 * 1024 * 1024
+          report_dir = Path(os.environ["RUNNER_TEMP"]) / "reports"
+          upload_list = []
+          for rpath in sorted(report_dir.glob("*.json")):
+              rep = json.loads(rpath.read_text(encoding="utf-8"))
+              assert rep["status"] == "ok", rep
+              for vname, vinfo in sorted(rep["variants"].items()):
+                  p = Path(vinfo["path"])
+                  size = p.stat().st_size
+                  if size >= max_bytes:
+                      raise SystemExit(
+                          f"Asset {p.name} ({size} bytes) exceeds 2 GiB GitHub Release limit"
+                      )
+                  upload_list.append(str(p))
+                  print(f"  [verified] {p.name}: {size / (1024**2):.1f} MiB (sha256={vinfo['file_sha256']})")
+
+          list_file = Path(os.environ["RUNNER_TEMP"]) / "upload_files.txt"
+          list_file.write_text("\n".join(upload_list) + "\n", encoding="utf-8")
+          PY
+
+      - name: Upload verified Parquet assets to GitHub Release
+        if: needs.plan-and-metadata.outputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
+        run: |
+          mapfile -t UPLOAD_FILES < "$RUNNER_TEMP/upload_files.txt"
+          gh release upload "$SNAPSHOT_ID" "${UPLOAD_FILES[@]}" --clobber
+
+  finalize-release:
+    needs: [plan-and-metadata, build-release-assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Generate combined SHA256SUMS.txt
+        env:
+          SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/release-final"
+          uv run --frozen ltseq-datasets export-release-metadata \
+            --snapshot "$SNAPSHOT_ID" \
+            --out "$OUT_DIR"
+
+          uv run --frozen python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          out_dir = Path(os.environ["RUNNER_TEMP"]) / "release-final"
+          meta = json.loads((out_dir / "release-metadata.json").read_text(encoding="utf-8"))
+
+          entries = {}
+          for line in (out_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              line = line.strip()
+              if not line:
+                  continue
+              sha, name = line.split("  ", 1)
+              entries[name] = sha
+
+          for ds in meta["datasets"]:
+              for pinfo in ds["parquet_outputs"].values():
+                  if pinfo["distribution"] != "release_asset":
+                      continue
+                  for vinfo in pinfo["variants"].values():
+                      entries[vinfo["filename"]] = vinfo["file_sha256"]
+
+          sums_path = out_dir / "SHA256SUMS.txt"
+          lines = [f"{entries[name]}  {name}" for name in sorted(entries)]
+          sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(f"Wrote combined SHA256SUMS.txt with {len(lines)} entries")
+          PY
+
+      - name: Upload SHA256SUMS.txt and publish release
+        if: needs.plan-and-metadata.outputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ID: ${{ needs.plan-and-metadata.outputs.snapshot_id }}
+        run: |
+          gh release upload "$SNAPSHOT_ID" "$RUNNER_TEMP/release-final/SHA256SUMS.txt" --clobber
+          gh release edit "$SNAPSHOT_ID" --draft=false
