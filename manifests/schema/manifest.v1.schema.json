@@ -25,6 +25,24 @@
     "title": { "type": "string", "minLength": 1 },
     "description": { "type": "string", "minLength": 1 },
     "category": { "const": "public_real" },
+    "anonymization": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["method", "salt", "preserved_columns", "pseudonymized_columns"],
+      "properties": {
+        "method": { "enum": ["gh_archive_pseudonymize_v1"] },
+        "salt": { "type": "string", "minLength": 1 },
+        "preserved_columns": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "pseudonymized_columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "provenance": {
       "type": "object",
       "additionalProperties": false,
@@ -123,6 +141,8 @@
         ],
         "properties": {
           "description": { "type": "string", "minLength": 1 },
+          "tier": { "enum": ["A", "B", "C", "D"] },
+          "distribution": { "enum": ["release_asset", "rebuild_only"] },
           "row_group_size": { "type": "integer", "minimum": 1 },
           "selection": {
             "type": "object",
@@ -153,6 +173,7 @@
               ],
               "properties": {
                 "filename": { "type": "string", "minLength": 1 },
+                "release_asset_url": { "type": ["string", "null"], "pattern": "^https?://" },
                 "ordering": {
                   "type": "object",
                   "additionalProperties": false,

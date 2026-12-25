@@ -10,11 +10,15 @@ from pathlib import Path
 from typing import Any
 
 from ltseq_datasets.errors import (
+    CacheMissingOfflineError,
+    CorruptedCacheError,
     ManifestDigestMismatchError,
     ManifestError,
     ReasonCode,
 )
 from ltseq_datasets.hashing import canonical_manifest_digest, sha256_file
+
+GITHUB_RELEASE_ASSET_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB hard GitHub Release limit
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SNAPSHOT_ID_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
@@ -25,6 +29,9 @@ _VALID_SELECTION_STRATEGIES = frozenset({"full", "uniform_stride"})
 _VALID_COMPRESSIONS = frozenset({"zstd", "snappy", "gzip", "none"})
 _VALID_ACCESS_MODES = frozenset({"anonymous_https"})
 _VALID_SOURCE_FORMATS = frozenset({"parquet", "gh_archive_ndjson_gz", "wikimedia_pageviews_gz"})
+_VALID_TIERS = frozenset({"A", "B", "C", "D"})
+_VALID_DISTRIBUTIONS = frozenset({"release_asset", "rebuild_only"})
+_VALID_ANONYMIZATION_METHODS = frozenset({"gh_archive_pseudonymize_v1"})
 
 
 def _require_hex64(value: Any, field_name: str) -> str:
@@ -354,6 +361,55 @@ class BoundaryStats:
 
 
 @dataclass(frozen=True)
+class AnonymizationSpec:
+    method: str
+    salt: str
+    preserved_columns: tuple[str, ...]
+    pseudonymized_columns: tuple[str, ...]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AnonymizationSpec:
+        d = _require_dict(data, "anonymization")
+        method = _require_non_empty_str(d.get("method"), "anonymization.method")
+        if method not in _VALID_ANONYMIZATION_METHODS:
+            raise ManifestError(
+                f"Unsupported anonymization method {method!r}",
+                details={"method": method},
+            )
+        salt = _require_non_empty_str(d.get("salt"), "anonymization.salt")
+        raw_preserved = d.get("preserved_columns")
+        if not isinstance(raw_preserved, list) or not all(
+            isinstance(c, str) and c.strip() for c in raw_preserved
+        ):
+            raise ManifestError(
+                "Field 'anonymization.preserved_columns' must be a list of non-empty strings"
+            )
+        raw_pseudo = d.get("pseudonymized_columns")
+        if (
+            not isinstance(raw_pseudo, list)
+            or not raw_pseudo
+            or not all(isinstance(c, str) and c.strip() for c in raw_pseudo)
+        ):
+            raise ManifestError(
+                "Field 'anonymization.pseudonymized_columns' must be a non-empty list of non-empty strings"
+            )
+        return cls(
+            method=method,
+            salt=salt,
+            preserved_columns=tuple(raw_preserved),
+            pseudonymized_columns=tuple(raw_pseudo),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "method": self.method,
+            "salt": self.salt,
+            "preserved_columns": list(self.preserved_columns),
+            "pseudonymized_columns": list(self.pseudonymized_columns),
+        }
+
+
+@dataclass(frozen=True)
 class VariantSpec:
     name: str
     filename: str
@@ -365,10 +421,22 @@ class VariantSpec:
     row_order_digest: str
     row_multiset_digest: str
     boundary_stats: BoundaryStats
+    release_asset_url: str | None = None
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, Any], prefix: str) -> VariantSpec:
         d = _require_dict(data, prefix)
+        raw_url = d.get("release_asset_url")
+        if raw_url is not None:
+            release_asset_url = _require_non_empty_str(raw_url, f"{prefix}.release_asset_url")
+            if not (
+                release_asset_url.startswith("https://") or release_asset_url.startswith("http://")
+            ):
+                raise ManifestError(
+                    f"Field '{prefix}.release_asset_url' must use http:// or https://"
+                )
+        else:
+            release_asset_url = None
         return cls(
             name=name,
             filename=_require_non_empty_str(d.get("filename"), f"{prefix}.filename"),
@@ -386,6 +454,7 @@ class VariantSpec:
             boundary_stats=BoundaryStats.from_dict(
                 d.get("boundary_stats"), f"{prefix}.boundary_stats"
             ),
+            release_asset_url=release_asset_url,
         )
 
 
@@ -396,11 +465,26 @@ class ProfileSpec:
     row_group_size: int
     selection: SelectionSpec
     variants: dict[str, VariantSpec]
+    tier: str = "D"
+    distribution: str = "release_asset"
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, Any]) -> ProfileSpec:
         prefix = f"profiles.{name}"
         d = _require_dict(data, prefix)
+        raw_tier = d.get("tier", "D")
+        tier = _require_non_empty_str(raw_tier, f"{prefix}.tier").upper()
+        if tier not in _VALID_TIERS:
+            raise ManifestError(
+                f"Invalid tier {tier!r} in {prefix}; expected one of {sorted(_VALID_TIERS)}"
+            )
+        raw_dist = d.get("distribution", "release_asset")
+        distribution = _require_non_empty_str(raw_dist, f"{prefix}.distribution")
+        if distribution not in _VALID_DISTRIBUTIONS:
+            raise ManifestError(
+                f"Invalid distribution {distribution!r} in {prefix}; "
+                f"expected one of {sorted(_VALID_DISTRIBUTIONS)}"
+            )
         raw_variants = _require_dict(d.get("variants"), f"{prefix}.variants")
         if not raw_variants:
             raise ManifestError(f"Profile {name!r} must define at least one variant")
@@ -416,6 +500,8 @@ class ProfileSpec:
             ),
             selection=SelectionSpec.from_dict(d.get("selection"), f"{prefix}.selection"),
             variants=variants,
+            tier=tier,
+            distribution=distribution,
         )
 
 
@@ -433,6 +519,7 @@ class DatasetManifest:
     physical_layout: PhysicalLayoutSpec
     profiles: dict[str, ProfileSpec]
     tool_versions: dict[str, str]
+    anonymization: AnonymizationSpec | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DatasetManifest:
@@ -473,6 +560,8 @@ class DatasetManifest:
             k: _require_non_empty_str(raw_tools.get(k), f"tool_versions.{k}")
             for k in ("catalog_package", "python", "duckdb")
         }
+        raw_anon = d.get("anonymization")
+        anonymization = AnonymizationSpec.from_dict(raw_anon) if raw_anon is not None else None
 
         manifest = cls(
             manifest_version=version,
@@ -489,6 +578,7 @@ class DatasetManifest:
                 pname: ProfileSpec.from_dict(pname, pdata) for pname, pdata in raw_profiles.items()
             },
             tool_versions=tool_versions,
+            anonymization=anonymization,
         )
         validate_manifest_invariants(manifest)
         return manifest
@@ -526,6 +616,21 @@ def validate_manifest_invariants(manifest: DatasetManifest) -> None:
     if len(schema_col_set) != len(schema_cols):
         raise ManifestError("Schema contains duplicate column names")
 
+    if manifest.anonymization is not None:
+        anon = manifest.anonymization
+        preserved_set = set(anon.preserved_columns)
+        pseudo_set = set(anon.pseudonymized_columns)
+        missing_cols = (preserved_set | pseudo_set) - schema_col_set
+        if missing_cols:
+            raise ManifestError(
+                f"Anonymization references unknown schema column(s): {sorted(missing_cols)}"
+            )
+        overlap = preserved_set & pseudo_set
+        if overlap:
+            raise ManifestError(
+                f"Columns cannot be both preserved and pseudonymized: {sorted(overlap)}"
+            )
+
     for pname, profile in manifest.profiles.items():
         if "original" in profile.variants and "ordered" in profile.variants:
             orig = profile.variants["original"]
@@ -542,6 +647,34 @@ def validate_manifest_invariants(manifest: DatasetManifest) -> None:
                     reason_code=ReasonCode.ROW_MEMBERSHIP_MISMATCH,
                 )
         for vname, variant in profile.variants.items():
+            if profile.distribution == "release_asset":
+                if variant.size_bytes >= GITHUB_RELEASE_ASSET_MAX_BYTES:
+                    raise ManifestError(
+                        f"Variant '{pname}/{vname}' ({variant.size_bytes} bytes) exceeds "
+                        f"GitHub Release per-asset limit ({GITHUB_RELEASE_ASSET_MAX_BYTES} bytes); "
+                        "mark profile distribution='rebuild_only' or reduce window size",
+                        details={
+                            "profile": pname,
+                            "variant": vname,
+                            "size_bytes": variant.size_bytes,
+                            "max_bytes": GITHUB_RELEASE_ASSET_MAX_BYTES,
+                        },
+                    )
+                if not variant.release_asset_url:
+                    raise ManifestError(
+                        f"Variant '{pname}/{vname}' has distribution='release_asset' "
+                        "but is missing 'release_asset_url'"
+                    )
+                if not variant.release_asset_url.endswith(f"/{variant.filename}"):
+                    raise ManifestError(
+                        f"Variant '{pname}/{vname}' release_asset_url "
+                        f"{variant.release_asset_url!r} must end with '/{variant.filename}'"
+                    )
+            elif profile.distribution == "rebuild_only" and variant.release_asset_url is not None:
+                raise ManifestError(
+                    f"Variant '{pname}/{vname}' has distribution='rebuild_only' "
+                    "and must not set 'release_asset_url'"
+                )
             if variant.ordering.mode == "sorted" and not variant.ordering.keys:
                 raise ManifestError(
                     f"Variant '{pname}/{vname}' has mode='sorted' with empty sort keys"
@@ -733,6 +866,7 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
         snap_dir = catalog_root / "manifests" / "snapshots" / snap_id
         index, snap_digest = load_snapshot(snap_dir)
         datasets_out: list[dict[str, Any]] = []
+        seen_release_filenames: dict[str, str] = {}
         for entry in index.datasets:
             manifest, digest, manifest_path = resolve_manifest(
                 catalog_root,
@@ -740,6 +874,17 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
                 entry.dataset_id,
                 expected_manifest_digest=entry.manifest_digest,
             )
+            for pname, profile in manifest.profiles.items():
+                if profile.distribution != "release_asset":
+                    continue
+                for vname, variant in profile.variants.items():
+                    owner = f"{manifest.dataset_id}/{pname}/{vname}"
+                    if variant.filename in seen_release_filenames:
+                        raise ManifestError(
+                            f"Duplicate release asset filename {variant.filename!r} in snapshot "
+                            f"{snap_id!r}: {seen_release_filenames[variant.filename]} and {owner}"
+                        )
+                    seen_release_filenames[variant.filename] = owner
             datasets_out.append(
                 {
                     "dataset_id": manifest.dataset_id,
@@ -765,14 +910,16 @@ def validate_catalog(catalog_root: Path) -> dict[str, Any]:
 
 
 def build_release_metadata(catalog_root: Path, snapshot_id: str) -> dict[str, Any]:
-    """Build a deterministic metadata-only summary for a GitHub Release snapshot.
+    """Build a deterministic metadata summary for a GitHub Release snapshot.
 
-    Contains source URLs, pinned source digests, tool versions, and expected
-    Parquet output SHA-256 / canonical digests — never dataset bytes.
+    Contains source URLs, pinned source digests, tool versions, anonymization
+    declarations, profile distribution tiers, and expected Parquet output
+    SHA-256 / canonical digests plus GitHub Release asset URLs.
     """
     snap_dir = catalog_root / "manifests" / "snapshots" / snapshot_id
     index, snap_digest = load_snapshot(snap_dir)
     datasets_out: list[dict[str, Any]] = []
+    has_release_assets = False
     for entry in index.datasets:
         manifest, digest, _ = resolve_manifest(
             catalog_root,
@@ -780,50 +927,60 @@ def build_release_metadata(catalog_root: Path, snapshot_id: str) -> dict[str, An
             entry.dataset_id,
             expected_manifest_digest=entry.manifest_digest,
         )
-        parquet_outputs: dict[str, dict[str, dict[str, Any]]] = {}
+        parquet_outputs: dict[str, dict[str, Any]] = {}
         for pname in sorted(manifest.profiles):
             profile = manifest.profiles[pname]
+            if profile.distribution == "release_asset":
+                has_release_assets = True
             parquet_outputs[pname] = {
-                vname: {
-                    "filename": v.filename,
-                    "row_count": v.row_count,
-                    "row_groups": v.row_groups,
-                    "size_bytes": v.size_bytes,
-                    "file_sha256": v.file_sha256,
-                    "row_order_digest": v.row_order_digest,
-                    "row_multiset_digest": v.row_multiset_digest,
-                }
-                for vname, v in sorted(profile.variants.items())
-            }
-        datasets_out.append(
-            {
-                "dataset_id": manifest.dataset_id,
-                "manifest_file": entry.manifest_file,
-                "manifest_digest": digest,
-                "tool_versions": dict(sorted(manifest.tool_versions.items())),
-                "sources": [
-                    {
-                        "source_id": s.source_id,
-                        "filename": s.filename,
-                        "url": s.url,
-                        "revision": s.revision,
-                        "size_bytes": s.size_bytes,
-                        "sha256": s.sha256,
-                        "format": s.format,
-                        "source_timestamp": s.source_timestamp,
+                "tier": profile.tier,
+                "distribution": profile.distribution,
+                "variants": {
+                    vname: {
+                        "filename": v.filename,
+                        "release_asset_url": v.release_asset_url,
+                        "row_count": v.row_count,
+                        "row_groups": v.row_groups,
+                        "size_bytes": v.size_bytes,
+                        "file_sha256": v.file_sha256,
+                        "row_order_digest": v.row_order_digest,
+                        "row_multiset_digest": v.row_multiset_digest,
                     }
-                    for s in manifest.sources
-                ],
-                "parquet_outputs": parquet_outputs,
+                    for vname, v in sorted(profile.variants.items())
+                },
             }
-        )
+        ds_entry: dict[str, Any] = {
+            "dataset_id": manifest.dataset_id,
+            "manifest_file": entry.manifest_file,
+            "manifest_digest": digest,
+            "tool_versions": dict(sorted(manifest.tool_versions.items())),
+            "sources": [
+                {
+                    "source_id": s.source_id,
+                    "filename": s.filename,
+                    "url": s.url,
+                    "revision": s.revision,
+                    "size_bytes": s.size_bytes,
+                    "sha256": s.sha256,
+                    "format": s.format,
+                    "source_timestamp": s.source_timestamp,
+                }
+                for s in manifest.sources
+            ],
+            "parquet_outputs": parquet_outputs,
+        }
+        if manifest.anonymization is not None:
+            ds_entry["anonymization"] = manifest.anonymization.to_dict()
+        datasets_out.append(ds_entry)
     return {
         "manifest_version": index.manifest_version,
         "snapshot_id": index.snapshot_id,
         "snapshot_digest": snap_digest,
         "created_at": index.created_at,
-        "release_policy": "metadata_only",
-        "contains_data_files": False,
+        "release_policy": (
+            "release_assets_and_metadata" if has_release_assets else "metadata_only"
+        ),
+        "max_asset_bytes": GITHUB_RELEASE_ASSET_MAX_BYTES,
         "datasets": datasets_out,
     }
 
@@ -832,40 +989,105 @@ def export_release_bundle(
     catalog_root: Path,
     snapshot_id: str,
     out_dir: Path,
+    *,
+    cache_dir: Path | None = None,
+    include_assets: bool = False,
 ) -> dict[str, Any]:
-    """Export a metadata-only release asset directory (manifests, metadata JSON, SHA256SUMS.txt).
+    """Export release metadata (and optionally verified ``release_asset`` Parquet files).
 
-    Never writes or copies ``.parquet``, ``.gz``, or other dataset files.
+    Always exports ``snapshot.json``, dataset manifests, ``release-metadata.json``,
+    and ``SHA256SUMS.txt``. When ``include_assets=True``, verifies and copies
+    only profiles marked ``distribution == "release_asset"`` (strictly enforcing
+    the 2 GiB GitHub Release asset limit) and records ``rebuild_only`` profiles
+    under ``skipped_rebuild_only``.
     """
+    if include_assets and cache_dir is None:
+        raise ManifestError("cache_dir is required when include_assets=True")
+
     snap_dir = catalog_root / "manifests" / "snapshots" / snapshot_id
     index, snap_digest = load_snapshot(snap_dir)
     metadata = build_release_metadata(catalog_root, snapshot_id)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     exported_names: list[str] = []
+    exported_assets: list[str] = []
+    skipped_rebuild_only: list[str] = []
 
     snap_dst = out_dir / "snapshot.json"
     shutil.copy2(snap_dir / "snapshot.json", snap_dst)
     exported_names.append(snap_dst.name)
 
     for entry in index.datasets:
-        src_path = (snap_dir / entry.manifest_file).resolve()
+        manifest, digest, manifest_path = resolve_manifest(
+            catalog_root,
+            snapshot_id,
+            entry.dataset_id,
+            expected_manifest_digest=entry.manifest_digest,
+        )
         dst_path = out_dir / Path(entry.manifest_file).name
-        shutil.copy2(src_path, dst_path)
+        shutil.copy2(manifest_path, dst_path)
         exported_names.append(dst_path.name)
+
+        if include_assets:
+            assert cache_dir is not None
+            from ltseq_datasets.prepare import prepared_variant_path
+
+            for pname in sorted(manifest.profiles):
+                profile = manifest.profiles[pname]
+                if profile.distribution != "release_asset":
+                    for vname in sorted(profile.variants):
+                        skipped_rebuild_only.append(f"{manifest.dataset_id}/{pname}/{vname}")
+                    continue
+                for vname in sorted(profile.variants):
+                    variant = profile.variants[vname]
+                    src_asset = prepared_variant_path(cache_dir, manifest, digest, pname, variant)
+                    if not src_asset.is_file():
+                        raise CacheMissingOfflineError(
+                            f"Release asset missing from cache for "
+                            f"{manifest.dataset_id}/{pname}/{vname}: {src_asset}",
+                            details={
+                                "dataset_id": manifest.dataset_id,
+                                "profile": pname,
+                                "variant": vname,
+                                "expected_cache_path": str(src_asset),
+                            },
+                        )
+                    actual_sha, actual_size = sha256_file(src_asset)
+                    if actual_size != variant.size_bytes or actual_sha != variant.file_sha256:
+                        raise CorruptedCacheError(
+                            f"Release asset cache mismatch for "
+                            f"{manifest.dataset_id}/{pname}/{vname} at {src_asset}: "
+                            f"expected ({variant.size_bytes} bytes, sha256={variant.file_sha256}), "
+                            f"got ({actual_size} bytes, sha256={actual_sha})",
+                            details={
+                                "dataset_id": manifest.dataset_id,
+                                "profile": pname,
+                                "variant": vname,
+                                "path": str(src_asset),
+                            },
+                        )
+                    if actual_size >= GITHUB_RELEASE_ASSET_MAX_BYTES:
+                        raise ManifestError(
+                            f"Release asset {variant.filename!r} ({actual_size} bytes) exceeds "
+                            f"GitHub Release 2 GiB limit ({GITHUB_RELEASE_ASSET_MAX_BYTES} bytes)"
+                        )
+                    dst_asset = out_dir / variant.filename
+                    shutil.copy2(src_asset, dst_asset)
+                    exported_names.append(dst_asset.name)
+                    exported_assets.append(dst_asset.name)
 
     meta_path = out_dir / "release-metadata.json"
     meta_path.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     exported_names.append(meta_path.name)
 
-    # Write SHA256SUMS.txt covering all metadata files in deterministic order.
+    # Write SHA256SUMS.txt covering all exported files in deterministic order.
     sums_lines: list[str] = []
     files_info: list[dict[str, Any]] = []
     for name in sorted(set(exported_names)):
         fpath = out_dir / name
-        digest, size = sha256_file(fpath)
-        sums_lines.append(f"{digest}  {name}")
-        files_info.append({"filename": name, "size_bytes": size, "sha256": digest})
+        digest_hex, size = sha256_file(fpath)
+        sums_lines.append(f"{digest_hex}  {name}")
+        files_info.append({"filename": name, "size_bytes": size, "sha256": digest_hex})
 
     sums_path = out_dir / "SHA256SUMS.txt"
     sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
@@ -874,10 +1096,12 @@ def export_release_bundle(
 
     return {
         "status": "ok",
-        "release_policy": "metadata_only",
-        "contains_data_files": False,
+        "release_policy": ("release_assets_and_metadata" if include_assets else "metadata_only"),
+        "contains_data_files": bool(exported_assets),
         "snapshot_id": index.snapshot_id,
         "snapshot_digest": snap_digest,
         "out_dir": str(out_dir),
+        "exported_assets": exported_assets,
+        "skipped_rebuild_only": skipped_rebuild_only,
         "files": files_info,
     }
