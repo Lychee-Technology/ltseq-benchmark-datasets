@@ -14,7 +14,7 @@ import duckdb
 
 
 def memory_ceiling_bytes() -> int | None:
-    """Best-effort detection of cgroup/host memory ceiling for DuckDB spill sizing."""
+    """Best-effort detection of cgroup/host available memory ceiling for DuckDB spill sizing."""
     candidates: list[int] = []
     for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         with contextlib.suppress(OSError, ValueError):
@@ -23,6 +23,12 @@ def memory_ceiling_bytes() -> int | None:
                 val = int(raw)
                 if val < (1 << 62):
                     candidates.append(val)
+    with contextlib.suppress(OSError, ValueError):
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                kb = int(line.split()[1])
+                candidates.append(kb * 1024)
+                break
     with contextlib.suppress(OSError, ValueError, AttributeError):
         candidates.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
     return min(candidates) if candidates else None

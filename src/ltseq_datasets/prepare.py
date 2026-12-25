@@ -168,36 +168,87 @@ def _build_variant_sql(
     anonymization: AnonymizationSpec | None = None,
 ) -> str:
     """Build the final deterministic DuckDB ``SELECT`` query for a variant."""
-    base_sql = _union_tagged_sql(source_queries, columns)
-    if anonymization is not None:
-        base_sql = _apply_anonymization_sql(base_sql, columns, anonymization)
     col_list = ", ".join(sql_quote_ident(c) for c in columns)
 
-    if selection.strategy == "full":
-        selected_sql = base_sql
-    elif selection.strategy == "uniform_stride":
+    # Zero-sort fast path A: full + source order + no anonymization preserves
+    # exact file and row order under DuckDB preserve_insertion_order=true.
+    if anonymization is None and selection.strategy == "full" and ordering.mode == "source":
+        return " UNION ALL ".join(
+            f"SELECT {col_list} FROM ({query}) AS _src_{file_idx}"
+            for file_idx, query in enumerate(source_queries)
+        )
+
+    # Zero-sort fast path B: uniform_stride without anonymization pushes the
+    # stride index filter into each source file independently, avoiding a global
+    # full-table sort over all columns just to select target_rows rows.
+    if anonymization is None and selection.strategy == "uniform_stride":
         assert selection.target_rows is not None
         target = selection.target_rows
-        total_rows_res = con.sql(f"SELECT count(*) FROM ({base_sql}) AS _u").fetchall()
-        total_rows = int(total_rows_res[0][0]) if total_rows_res else 0
-        if target >= total_rows:
-            selected_sql = base_sql
+        counts = [
+            int(con.sql(f"SELECT count(*) FROM ({query}) AS _c").fetchall()[0][0])
+            for query in source_queries
+        ]
+        total_rows = sum(counts)
+        if target < total_rows:
+            slice_parts: list[str] = []
+            offset = 0
+            for file_idx, (query, count) in enumerate(zip(source_queries, counts, strict=True)):
+                if count > 0:
+                    first_i = (offset * target + total_rows - 1) // total_rows
+                    if first_i < target and (first_i * total_rows) // target < offset + count:
+                        slice_parts.append(
+                            f"SELECT {col_list}, CAST({file_idx} AS INTEGER) AS {_TIE_FILE_COL}, "
+                            f"_r.{_TIE_ROW_COL} "
+                            "FROM ("
+                            f"SELECT {col_list}, row_number() OVER () - 1 AS {_TIE_ROW_COL} "
+                            f"FROM ({query}) AS _src_{file_idx}"
+                            ") AS _r "
+                            "INNER JOIN ("
+                            f"SELECT ((i * {total_rows}) // {target}) - {offset} AS {_TIE_ROW_COL} "
+                            f"FROM range({target}) AS _pick_r(i) "
+                            f"WHERE ((i * {total_rows}) // {target}) >= {offset} "
+                            f"AND ((i * {total_rows}) // {target}) < {offset + count}"
+                            f") AS _pick USING ({_TIE_ROW_COL})"
+                        )
+                offset += count
+            selected_sql = " UNION ALL ".join(slice_parts)
         else:
-            selected_sql = (
-                f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL} "
-                "FROM ("
-                f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL}, "
-                f"row_number() OVER (ORDER BY {_TIE_FILE_COL} ASC, {_TIE_ROW_COL} ASC) - 1 "
-                f"AS {_GLOBAL_RID_COL} "
-                f"FROM ({base_sql}) AS _u"
-                ") AS _numbered "
-                f"INNER JOIN ("
-                f"SELECT (i * {total_rows}) // {target} AS {_GLOBAL_RID_COL} "
-                f"FROM range({target}) AS _r(i)"
-                f") AS _pick USING ({_GLOBAL_RID_COL})"
-            )
+            if ordering.mode == "source":
+                return " UNION ALL ".join(
+                    f"SELECT {col_list} FROM ({query}) AS _src_{file_idx}"
+                    for file_idx, query in enumerate(source_queries)
+                )
+            selected_sql = _union_tagged_sql(source_queries, columns)
     else:
-        raise ManifestError(f"Unsupported selection strategy {selection.strategy!r}")
+        base_sql = _union_tagged_sql(source_queries, columns)
+        if anonymization is not None:
+            base_sql = _apply_anonymization_sql(base_sql, columns, anonymization)
+
+        if selection.strategy == "full":
+            selected_sql = base_sql
+        elif selection.strategy == "uniform_stride":
+            assert selection.target_rows is not None
+            target = selection.target_rows
+            total_rows_res = con.sql(f"SELECT count(*) FROM ({base_sql}) AS _u").fetchall()
+            total_rows = int(total_rows_res[0][0]) if total_rows_res else 0
+            if target >= total_rows:
+                selected_sql = base_sql
+            else:
+                selected_sql = (
+                    f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL} "
+                    "FROM ("
+                    f"SELECT {col_list}, {_TIE_FILE_COL}, {_TIE_ROW_COL}, "
+                    f"row_number() OVER (ORDER BY {_TIE_FILE_COL} ASC, {_TIE_ROW_COL} ASC) - 1 "
+                    f"AS {_GLOBAL_RID_COL} "
+                    f"FROM ({base_sql}) AS _u"
+                    ") AS _numbered "
+                    f"INNER JOIN ("
+                    f"SELECT (i * {total_rows}) // {target} AS {_GLOBAL_RID_COL} "
+                    f"FROM range({target}) AS _r(i)"
+                    f") AS _pick USING ({_GLOBAL_RID_COL})"
+                )
+        else:
+            raise ManifestError(f"Unsupported selection strategy {selection.strategy!r}")
 
     if ordering.mode == "sorted":
         order_terms = [
