@@ -25,6 +25,7 @@ from ltseq_datasets.manifest import SourceFileSpec, VariantSpec
 
 USER_AGENT = "ltseq-benchmark-datasets/0.1.0"
 _CHUNK_SIZE = 1024 * 1024
+_RETRYABLE_HTTP_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 
 
 @dataclass(frozen=True)
@@ -96,49 +97,84 @@ def _stream_url_to_part(
     timeout_seconds: float,
     unavailable_message_prefix: str,
     context_details: dict[str, Any],
+    max_attempts: int = 4,
+    retry_backoff_seconds: float = 1.0,
 ) -> tuple[str, int, float]:
-    """Stream an HTTPS/HTTP resource into ``part``, hashing bytes and checking ``Content-Length``."""
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    hasher = hashlib.sha256()
-    received = 0
-    declared_length: int | None = None
-    t_start = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp, part.open("wb") as out:
-            declared_length = _parse_content_length(resp.headers.get("Content-Length"))
-            while True:
-                chunk = resp.read(_CHUNK_SIZE)
-                if not chunk:
-                    break
-                out.write(chunk)
-                hasher.update(chunk)
-                received += len(chunk)
-    except (
-        urllib.error.HTTPError,
-        urllib.error.URLError,
-        http.client.HTTPException,
-        TimeoutError,
-        OSError,
-    ) as exc:
-        _unlink_quietly(part)
-        raise SourceUnavailableError(
-            f"{unavailable_message_prefix}: {exc}",
-            details={**context_details, "error": str(exc)},
-        ) from exc
-    fetch_seconds = time.perf_counter() - t_start
+    """Stream an HTTPS/HTTP resource into ``part``, retrying transient errors and truncations."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be >= 1")
+    if retry_backoff_seconds < 0:
+        raise ValueError("retry_backoff_seconds must be >= 0")
 
-    if declared_length is not None and received < declared_length:
-        _unlink_quietly(part)
-        raise SourceUnavailableError(
-            f"{unavailable_message_prefix}: truncated response "
-            f"(received {received} of {declared_length} bytes)",
-            details={
-                **context_details,
-                "declared_content_length": declared_length,
-                "received_bytes": received,
-            },
-        )
-    return hasher.hexdigest(), received, fetch_seconds
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    t_start = time.perf_counter()
+    for attempt in range(1, max_attempts + 1):
+        hasher = hashlib.sha256()
+        received = 0
+        declared_length: int | None = None
+        try:
+            with (
+                urllib.request.urlopen(req, timeout=timeout_seconds) as resp,
+                part.open("wb") as out,
+            ):
+                declared_length = _parse_content_length(resp.headers.get("Content-Length"))
+                while True:
+                    chunk = resp.read(_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    hasher.update(chunk)
+                    received += len(chunk)
+        except urllib.error.HTTPError as exc:
+            _unlink_quietly(part)
+            if exc.code in _RETRYABLE_HTTP_STATUS and attempt < max_attempts:
+                if retry_backoff_seconds > 0:
+                    time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
+                continue
+            raise SourceUnavailableError(
+                f"{unavailable_message_prefix}: {exc}",
+                details={
+                    **context_details,
+                    "error": str(exc),
+                    "status_code": exc.code,
+                    "attempts": attempt,
+                },
+            ) from exc
+        except (
+            urllib.error.URLError,
+            http.client.HTTPException,
+            TimeoutError,
+            OSError,
+        ) as exc:
+            _unlink_quietly(part)
+            if attempt < max_attempts:
+                if retry_backoff_seconds > 0:
+                    time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
+                continue
+            raise SourceUnavailableError(
+                f"{unavailable_message_prefix}: {exc}",
+                details={**context_details, "error": str(exc), "attempts": attempt},
+            ) from exc
+
+        if declared_length is not None and received < declared_length:
+            _unlink_quietly(part)
+            if attempt < max_attempts:
+                if retry_backoff_seconds > 0:
+                    time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
+                continue
+            raise SourceUnavailableError(
+                f"{unavailable_message_prefix}: truncated response "
+                f"(received {received} of {declared_length} bytes)",
+                details={
+                    **context_details,
+                    "declared_content_length": declared_length,
+                    "received_bytes": received,
+                    "attempts": attempt,
+                },
+            )
+        return hasher.hexdigest(), received, time.perf_counter() - t_start
+
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def fetch_release_asset(
@@ -147,6 +183,8 @@ def fetch_release_asset(
     *,
     offline: bool = False,
     timeout_seconds: float = 120.0,
+    max_attempts: int = 4,
+    retry_backoff_seconds: float = 1.0,
 ) -> ReleaseFetchResult:
     """Download a prebuilt Parquet Release asset and verify pinned size + SHA-256."""
     if not variant.release_asset_url:
@@ -176,6 +214,8 @@ def fetch_release_asset(
             f"Release asset unavailable for {variant.name!r} at {variant.release_asset_url}"
         ),
         context_details={"variant": variant.name, "url": variant.release_asset_url},
+        max_attempts=max_attempts,
+        retry_backoff_seconds=retry_backoff_seconds,
     )
 
     if received != variant.size_bytes or actual_sha != variant.file_sha256:
@@ -211,6 +251,8 @@ def fetch_source(
     *,
     offline: bool = False,
     timeout_seconds: float = 60.0,
+    max_attempts: int = 4,
+    retry_backoff_seconds: float = 1.0,
 ) -> FetchResult:
     """Fetch (or verify cached) upstream source file.
 
@@ -273,6 +315,8 @@ def fetch_source(
         timeout_seconds=timeout_seconds,
         unavailable_message_prefix=f"Source {source.source_id!r} unavailable at {source.url}",
         context_details={"source_id": source.source_id, "url": source.url},
+        max_attempts=max_attempts,
+        retry_backoff_seconds=retry_backoff_seconds,
     )
 
     if received != source.size_bytes or actual_sha != source.sha256:

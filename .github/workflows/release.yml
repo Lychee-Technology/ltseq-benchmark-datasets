@@ -195,13 +195,19 @@ jobs:
           IFS=',' read -r -a PROFILE_LIST <<< "$PROFILES"
           for profile in "${PROFILE_LIST[@]}"; do
             echo "=== Materializing ${DATASET_ID}/${profile} (mem_limit=${MEM_LIMIT}) ==="
+            rc=0
             uv run --frozen ltseq-datasets prepare "$DATASET_ID" \
               --snapshot "$SNAPSHOT_ID" \
               --profile "$profile" \
               --rebuild-from-source \
               --mem-limit "$MEM_LIMIT" \
               --cache-dir "$CACHE_DIR" \
-              --json > "$REPORT_DIR/${profile}.json"
+              --json > "$REPORT_DIR/${profile}.json" || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Materializing ${DATASET_ID}/${profile} failed (exit ${rc})" >&2
+              cat "$REPORT_DIR/${profile}.json" >&2 || true
+              exit "$rc"
+            fi
           done
 
           # Immediately free raw upstream downloads and DuckDB spill directory.

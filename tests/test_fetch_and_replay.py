@@ -164,7 +164,13 @@ def test_unavailable_source_http_503_and_connection_refused(
     src_503 = copy.deepcopy(manifest_dict["sources"][0])
     src_503["url"] = f"{base_url}/unavailable.parquet"
     with pytest.raises(SourceUnavailableError) as exc_503:
-        fetch_source(SourceFileSpec(**src_503), cache_dir, offline=False, timeout_seconds=5.0)
+        fetch_source(
+            SourceFileSpec(**src_503),
+            cache_dir,
+            offline=False,
+            timeout_seconds=5.0,
+            retry_backoff_seconds=0.0,
+        )
     assert exc_503.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
     assert exc_503.value.suppress_comparison is True
 
@@ -177,7 +183,13 @@ def test_unavailable_source_http_503_and_connection_refused(
     src_refused = copy.deepcopy(manifest_dict["sources"][0])
     src_refused["url"] = f"http://127.0.0.1:{closed_port}/missing.parquet"
     with pytest.raises(SourceUnavailableError) as exc_ref:
-        fetch_source(SourceFileSpec(**src_refused), cache_dir, offline=False, timeout_seconds=2.0)
+        fetch_source(
+            SourceFileSpec(**src_refused),
+            cache_dir,
+            offline=False,
+            timeout_seconds=2.0,
+            retry_backoff_seconds=0.0,
+        )
     assert exc_ref.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
     assert exc_ref.value.suppress_comparison is True
 
@@ -585,7 +597,9 @@ def test_truncated_download_reported_as_source_unavailable(tmp_path: Path) -> No
         src = SourceFileSpec("trunc", "truncated.parquet", url, "r1", 5000, "a" * 64, "parquet")
         cache_dir = tmp_path / "cache"
         with pytest.raises(SourceUnavailableError) as src_exc:
-            fetch_source(src, cache_dir, offline=False, timeout_seconds=5.0)
+            fetch_source(
+                src, cache_dir, offline=False, timeout_seconds=5.0, retry_backoff_seconds=0.0
+            )
         assert src_exc.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
         target = raw_cache_path(cache_dir, src)
         assert not target.exists()
@@ -606,7 +620,9 @@ def test_truncated_download_reported_as_source_unavailable(tmp_path: Path) -> No
         )
         dest = tmp_path / "rel" / "truncated.parquet"
         with pytest.raises(SourceUnavailableError) as rel_exc:
-            fetch_release_asset(variant, dest, offline=False, timeout_seconds=5.0)
+            fetch_release_asset(
+                variant, dest, offline=False, timeout_seconds=5.0, retry_backoff_seconds=0.0
+            )
         assert rel_exc.value.reason_code == ReasonCode.SOURCE_UNAVAILABLE
         assert not dest.exists()
         assert list(dest.parent.glob("*.part.*")) == []
@@ -789,3 +805,155 @@ def test_python_api_rejects_unknown_local_file_overrides(synthetic_catalog, tmp_
         local_file_overrides={"ORIGINAL": orig_path, "Ordered": ord_path},
     )
     assert verified["status"] == "ok"
+
+
+def test_fetch_retries_transient_503_and_truncated_response_then_succeeds(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import http.server
+    import threading
+
+    from ltseq_datasets import BoundaryStats, OrderingSpec, VariantSpec, fetch_release_asset
+
+    payload = b"ok-payload-bytes" * 64
+    payload_sha = hashlib.sha256(payload).hexdigest()
+    counts = {"src": 0, "rel": 0}
+
+    class _FlakyHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/flaky_src.parquet":
+                counts["src"] += 1
+                if counts["src"] == 1:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                if counts["src"] == 2:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload[:100])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    return
+            elif self.path == "/flaky_rel.parquet":
+                counts["rel"] += 1
+                if counts["rel"] == 1:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FlakyHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        src = SourceFileSpec(
+            "flaky",
+            "flaky_src.parquet",
+            f"http://127.0.0.1:{port}/flaky_src.parquet",
+            "r1",
+            len(payload),
+            payload_sha,
+            "parquet",
+        )
+        res = fetch_source(
+            src,
+            tmp_path / "cache",
+            offline=False,
+            timeout_seconds=5.0,
+            max_attempts=3,
+            retry_backoff_seconds=0.0,
+        )
+        assert res.sha256 == payload_sha
+        assert res.size_bytes == len(payload)
+        assert counts["src"] == 3
+
+        variant = VariantSpec(
+            name="original",
+            filename="flaky_rel.parquet",
+            ordering=OrderingSpec("source", (), "nulls_last", "tie"),
+            row_count=1,
+            row_groups=1,
+            size_bytes=len(payload),
+            file_sha256=payload_sha,
+            row_order_digest="b" * 64,
+            row_multiset_digest="c" * 64,
+            boundary_stats=BoundaryStats("k", 1, 1, 0, 1, 1.0, 1, 1.0),
+            release_asset_url=f"http://127.0.0.1:{port}/flaky_rel.parquet",
+        )
+        rel_res = fetch_release_asset(
+            variant,
+            tmp_path / "rel" / "flaky_rel.parquet",
+            offline=False,
+            timeout_seconds=5.0,
+            max_attempts=3,
+            retry_backoff_seconds=0.0,
+        )
+        assert rel_res.sha256 == payload_sha
+        assert rel_res.size_bytes == len(payload)
+        assert counts["rel"] == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_fetch_does_not_retry_permanent_http_404(tmp_path: Path) -> None:
+    import http.server
+    import threading
+
+    requests = 0
+
+    class _NotFoundHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            nonlocal requests
+            requests += 1
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _NotFoundHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        src = SourceFileSpec(
+            "missing",
+            "missing.parquet",
+            f"http://127.0.0.1:{port}/missing.parquet",
+            "r1",
+            100,
+            "a" * 64,
+            "parquet",
+        )
+        with pytest.raises(SourceUnavailableError) as exc_info:
+            fetch_source(
+                src,
+                tmp_path / "cache",
+                offline=False,
+                timeout_seconds=5.0,
+                max_attempts=3,
+                retry_backoff_seconds=0.0,
+            )
+        assert requests == 1
+        assert exc_info.value.details["status_code"] == 404
+        assert exc_info.value.details["attempts"] == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
