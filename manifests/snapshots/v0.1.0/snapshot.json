@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "created_at": "2026-12-24T20:30:00Z",
+  "datasets": [
+    {
+      "dataset_id": "gh_archive_2024_01",
+      "manifest_file": "gh_archive_2024_01.json",
+      "manifest_digest": "584c8f3c2163b6cfd5e200bd6d3d37e7dcadcaf37295cc7ed7d3a7f13548c385"
+    },
+    {
+      "dataset_id": "nyc_tlc_fhvhv_2025_h1",
+      "manifest_file": "nyc_tlc_fhvhv_2025_h1.json",
+      "manifest_digest": "96609bb8d859f65e467918b8e19c8ad915d8194491d06222d32de64833bfc2f0"
+    },
+    {
+      "dataset_id": "nyc_tlc_yellow_2023",
+      "manifest_file": "nyc_tlc_yellow_2023.json",
+      "manifest_digest": "b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786"
+    },
+    {
+      "dataset_id": "nyc_tlc_yellow_2025",
+      "manifest_file": "nyc_tlc_yellow_2025.json",
+      "manifest_digest": "3fd69f6c4927cc758e8b71f0320b137e0bcea6df708a150ef8f16c611fcc7ade"
+    },
+    {
+      "dataset_id": "wikimedia_pageviews_2024_01",
+      "manifest_file": "wikimedia_pageviews_2024_01.json",
+      "manifest_digest": "58be4f8ccfe6d28cbaea12a7c8b4b356b804a0c93325fe58cb5166e73b9b49f0"
+    },
+    {
+      "dataset_id": "wikimedia_pageviews_2024_01_6h",
+      "manifest_file": "wikimedia_pageviews_2024_01_6h.json",
+      "manifest_digest": "85ae5bac803b7e9d88bef7a59b8d52ac89f7cbac18d4c36d3b5e01f46eddcfc5"
+    }
+  ]
+}

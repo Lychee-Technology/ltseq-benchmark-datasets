@@ -1,0 +1,312 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "gh_archive_2024_01",
+  "title": "GH Archive Public GitHub Event Stream (2024-01-15 12:00\u201315:59 UTC, Pseudonymized)",
+  "description": "Four consecutive hours of public GitHub event stream metadata from GH Archive, projected to a 10-column metadata-only schema (omitting payload code snippets, commit messages, and emails) and deterministically pseudonymized (Option 1A) so no real GitHub usernames, repository names, organization names, or numeric IDs appear in released Parquet files while preserving cardinality, NULL ratios, run lengths, owner/repo prefix sharing, and real created_at timestamps.",
+  "category": "public_real",
+  "anonymization": {
+    "method": "gh_archive_pseudonymize_v1",
+    "salt": "ltseq-bench-v0.1.0-gh-archive-2024-01",
+    "preserved_columns": [
+      "event_type",
+      "public",
+      "created_at"
+    ],
+    "pseudonymized_columns": [
+      "id",
+      "actor_id",
+      "actor_login",
+      "repo_id",
+      "repo_name",
+      "org_id",
+      "org_login"
+    ]
+  },
+  "provenance": {
+    "publisher": "GH Archive (public GitHub Events timeline)",
+    "source_page_url": "https://www.gharchive.org/",
+    "license_name": "No uniform open data license for upstream GitHub event data (GH Archive code MIT / docs CC-BY-4.0); derived payload-stripped, pseudonymized structural metadata only",
+    "terms_url": "https://github.com/igrigorik/gharchive.org#license",
+    "attribution": "Public GitHub timeline archive collected by GH Archive (https://www.gharchive.org/).",
+    "disclaimer": "Upstream GH Archive event data carries no uniform open data license and may contain material subject to third-party rights and GitHub Terms of Service. This repository does not host or redistribute raw upstream files; GitHub Releases publish only a payload-stripped, deterministically pseudonymized structural-metadata derivative (method gh_archive_pseudonymize_v1) for internal regression benchmarking. Real created_at timestamps are preserved because the source window is public. See ATTRIBUTION.md for takedown removal contact.",
+    "redistribution_allowed": true,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T21:16:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "gh_archive_2024_01_15_12",
+      "filename": "2024-01-15-12.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-12.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 13:05:33 GMT",
+      "size_bytes": 123277778,
+      "sha256": "0212afd8187544d465fe87a51668c54a91a2a2b3ebe925635c0635daa58ba143",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T12:00:00Z",
+      "etag": "\"9aaf3159d06f29349c26b024a030db1d\"",
+      "last_modified": "Mon, 15 Jan 2024 13:05:33 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_13",
+      "filename": "2024-01-15-13.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-13.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 14:05:35 GMT",
+      "size_bytes": 131071022,
+      "sha256": "2e7a8d9317e0e096420fa4546b5e6c7b06d70366063253edd120c76f9f4ac238",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T13:00:00Z",
+      "etag": "\"8bddd913425155325fd2daf286d79c1c\"",
+      "last_modified": "Mon, 15 Jan 2024 14:05:35 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_14",
+      "filename": "2024-01-15-14.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-14.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 15:05:37 GMT",
+      "size_bytes": 137767498,
+      "sha256": "c95058ad215b7fb7b0b5145ee20e22910bab309c80a15b9df00167dfbbb6329f",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T14:00:00Z",
+      "etag": "\"a44459d09d8fcb0a64c11c78273b1c69\"",
+      "last_modified": "Mon, 15 Jan 2024 15:05:37 GMT"
+    },
+    {
+      "source_id": "gh_archive_2024_01_15_15",
+      "filename": "2024-01-15-15.json.gz",
+      "url": "https://data.gharchive.org/2024-01-15-15.json.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 16:05:37 GMT",
+      "size_bytes": 135661600,
+      "sha256": "5fb7b0cacd66b97749e3bb7231130a15d4da5c8ade9c7d08aaf6316772e18049",
+      "format": "gh_archive_ndjson_gz",
+      "source_timestamp": "2024-01-15T15:00:00Z",
+      "etag": "\"b1951c6ab79c949aa9964149569a598c\"",
+      "last_modified": "Mon, 15 Jan 2024 16:05:37 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "id",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "event_type",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "actor_id",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "actor_login",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "repo_id",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "repo_name",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "org_id",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "org_login",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "public",
+      "arrow_type": "bool",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "arrow_type": "timestamp[us]",
+      "nullable": true
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across all 4 pseudonymized hourly GH Archive files.",
+      "tier": "D",
+      "distribution": "release_asset",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "gh_archive_2024_01_small_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 2481784,
+          "file_sha256": "77c4cb99a3bafa03e60548cdce1c6aeaa715cf42f6ca9a5d6ef3b0ce2ae00d70",
+          "row_order_digest": "bea4aadbe7f8505573ef719fe768fcb2b3a65f698f3e1b4bef825e7e0bc08360",
+          "row_multiset_digest": "883689bd7cf5bf69e0af0deab9c4223f7ded5e07114b5909d00325a4077363e5",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 100000,
+            "distinct_values": 41430,
+            "null_count": 0,
+            "run_count": 96493,
+            "avg_run_length": 1.036345,
+            "max_run_length": 8,
+            "boundary_density": 0.96493
+          }
+        },
+        "ordered": {
+          "filename": "gh_archive_2024_01_small_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "actor_id",
+                "direction": "asc"
+              },
+              {
+                "column": "created_at",
+                "direction": "asc"
+              },
+              {
+                "column": "id",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 2349041,
+          "file_sha256": "275238499322e2906122e9ecb763205210132848bbbaf38ba72fc51a54f5942d",
+          "row_order_digest": "a39927ba16338f263f4eca3e91796fe549a32b69dff73a8b7ae8666047ea9cdf",
+          "row_multiset_digest": "883689bd7cf5bf69e0af0deab9c4223f7ded5e07114b5909d00325a4077363e5",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 100000,
+            "distinct_values": 41430,
+            "null_count": 0,
+            "run_count": 41430,
+            "avg_run_length": 2.41371,
+            "max_run_length": 12065,
+            "boundary_density": 0.4143
+          }
+        }
+      }
+    },
+    "large": {
+      "description": "Full 4-hour pseudonymized GH Archive window (2024-01-15 12:00\u201315:59 UTC).",
+      "tier": "D",
+      "distribution": "release_asset",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "gh_archive_2024_01_large_original.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 1093939,
+          "row_groups": 17,
+          "size_bytes": 21613778,
+          "file_sha256": "4564e8ca4ef5e2a9961b239d6ae77b7084cc4f32f98372937377b4de32404c13",
+          "row_order_digest": "8f97362f1a70f2d480ae4f65b574c330d78177a2e9c33fa17dbecb0764b861a9",
+          "row_multiset_digest": "2cd651494e2d455d40678d3b0899236dfee258ae255f3c2fa140e7b10809f66a",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 1093939,
+            "distinct_values": 192107,
+            "null_count": 0,
+            "run_count": 1042794,
+            "avg_run_length": 1.049046,
+            "max_run_length": 33,
+            "boundary_density": 0.9532469361
+          }
+        },
+        "ordered": {
+          "filename": "gh_archive_2024_01_large_ordered.parquet",
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "actor_id",
+                "direction": "asc"
+              },
+              {
+                "column": "created_at",
+                "direction": "asc"
+              },
+              {
+                "column": "id",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 1093939,
+          "row_groups": 17,
+          "size_bytes": 16667261,
+          "file_sha256": "8fc4119966aed391a0963ef8dc2bdf525b43eefc3ceafe8dd97b239694c983c7",
+          "row_order_digest": "3171900c0e2c057aef018a717d39b4a6c10a60b48e1ef502c25d994a33834b03",
+          "row_multiset_digest": "2cd651494e2d455d40678d3b0899236dfee258ae255f3c2fa140e7b10809f66a",
+          "boundary_stats": {
+            "key_column": "actor_id",
+            "row_count": 1093939,
+            "distinct_values": 192107,
+            "null_count": 0,
+            "run_count": 192107,
+            "avg_run_length": 5.694426,
+            "max_run_length": 132721,
+            "boundary_density": 0.1756103402
+          }
+        }
+      }
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "duckdb": "2.0.1"
+  }
+}

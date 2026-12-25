@@ -1,0 +1,11 @@
+{
+  "cache_dir": null,
+  "offline": false,
+  "skip_build": false,
+  "skip_build_tiers": ["C"],
+  "skip_build_datasets": [],
+  "prefer_release": true,
+  "verify_mode": "sha256",
+  "mem_limit": "8GB",
+  "local_files": {}
+}

@@ -1,0 +1,241 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "wikimedia_pageviews_2024_01",
+  "title": "Wikimedia Analytics Pageviews (2024-01-15 12:00 UTC)",
+  "description": "Hourly Wikimedia project pageviews dump under CC0 1.0 Public Domain dedication. Exercises high-cardinality multilingual UTF-8 strings (page_title), domain codes, large-scale sorting, aggregation, and mixed DESC/ASC compound order verification.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "Wikimedia Foundation Analytics",
+    "source_page_url": "https://dumps.wikimedia.org/other/pageviews/readme.html",
+    "license_name": "CC0 1.0 Universal (Public Domain Dedication)",
+    "terms_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Wikimedia Foundation Analytics hourly pageviews dataset (CC0 1.0).",
+    "disclaimer": null,
+    "redistribution_allowed": true,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T21:16:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "wikimedia_pageviews_2024_01_15_12",
+      "filename": "pageviews-20240115-120000.gz",
+      "url": "https://dumps.wikimedia.org/other/pageviews/2024/2024-01/pageviews-20240115-120000.gz",
+      "revision": "last-modified:Mon, 15 Jan 2024 18:58:29 GMT",
+      "size_bytes": 65653268,
+      "sha256": "c0e28485f8b05c6b357b7b6ca1e182327e158c62563c628f201207543c998efa",
+      "format": "wikimedia_pageviews_gz",
+      "source_timestamp": "2024-01-15T12:00:00Z",
+      "etag": "\"65a58055-3e9ca14\"",
+      "last_modified": "Mon, 15 Jan 2024 18:58:29 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "hour_ts",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "domain_code",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "page_title",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "count_views",
+      "arrow_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "response_size",
+      "arrow_type": "int64",
+      "nullable": true
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across the 2024-01-15 12:00 UTC Wikimedia pageviews dump.",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "wikimedia_pageviews_2024_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1235107,
+          "file_sha256": "719c18c1973574dca96ec9e46b276991ce1a62bb24f952d500fc7e8835c4f811",
+          "row_order_digest": "fce4acdd3e97ec20c6cb582ac20d452834f98b6b2e2efad1d8feedbf278fa084",
+          "row_multiset_digest": "7ebdd582636463a27270370dc58617d6d9442b40b1ead7e1c20d66768d4a0bc3",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 100000,
+            "distinct_values": 217,
+            "null_count": 0,
+            "run_count": 60167,
+            "avg_run_length": 1.662041,
+            "max_run_length": 40,
+            "boundary_density": 0.60167
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_original.parquet"
+        },
+        "ordered": {
+          "filename": "wikimedia_pageviews_2024_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "count_views",
+                "direction": "desc"
+              },
+              {
+                "column": "domain_code",
+                "direction": "asc"
+              },
+              {
+                "column": "page_title",
+                "direction": "asc"
+              },
+              {
+                "column": "hour_ts",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1322053,
+          "file_sha256": "77eaa0f39bc6b6032c56f43e44843557eab16bc18ad0d59eb894e99b8dbd0c80",
+          "row_order_digest": "b5802995309bf1ac76dfff38b8ab2ac84566a8cc815da6540a5e053559b87e09",
+          "row_multiset_digest": "7ebdd582636463a27270370dc58617d6d9442b40b1ead7e1c20d66768d4a0bc3",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 100000,
+            "distinct_values": 217,
+            "null_count": 0,
+            "run_count": 217,
+            "avg_run_length": 460.829493,
+            "max_run_length": 59029,
+            "boundary_density": 0.00217
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_ordered.parquet"
+        }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
+    },
+    "large": {
+      "description": "Full 2024-01-15 12:00 UTC Wikimedia pageviews dump (~7.75M rows).",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "wikimedia_pageviews_2024_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 7753171,
+          "row_groups": 119,
+          "size_bytes": 68370815,
+          "file_sha256": "eabcf77ddcf41ef9d0e14a9350615dd0f52661f034988e5df5b28c599e27ab8c",
+          "row_order_digest": "6807fa9be1e8840a508bb0bfd11405a05b21bd37d59af662b7da5118296539cf",
+          "row_multiset_digest": "3ed5e7a59a57d263a324acdbcba4391365ee59bf82be17bafa1541aa0c7a8aec",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 7753171,
+            "distinct_values": 1227,
+            "null_count": 0,
+            "run_count": 4602882,
+            "avg_run_length": 1.684417,
+            "max_run_length": 405,
+            "boundary_density": 0.5936773483
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_original.parquet"
+        },
+        "ordered": {
+          "filename": "wikimedia_pageviews_2024_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "count_views",
+                "direction": "desc"
+              },
+              {
+                "column": "domain_code",
+                "direction": "asc"
+              },
+              {
+                "column": "page_title",
+                "direction": "asc"
+              },
+              {
+                "column": "hour_ts",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 7753171,
+          "row_groups": 119,
+          "size_bytes": 72735646,
+          "file_sha256": "251862fad733ee649620474623360c99a03f89147480c8362c9c13b0e8b2b109",
+          "row_order_digest": "9a1f987c4f73f45803119df1f201704b4002d6bac0067f8d48fff62cf7326129",
+          "row_multiset_digest": "3ed5e7a59a57d263a324acdbcba4391365ee59bf82be17bafa1541aa0c7a8aec",
+          "boundary_stats": {
+            "key_column": "count_views",
+            "row_count": 7753171,
+            "distinct_values": 1227,
+            "null_count": 0,
+            "run_count": 1227,
+            "avg_run_length": 6318.802771,
+            "max_run_length": 4579080,
+            "boundary_density": 0.0001582578
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_ordered.parquet"
+        }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "duckdb": "2.0.1"
+  }
+}

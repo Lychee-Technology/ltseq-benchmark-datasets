@@ -1,0 +1,39 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dataset files & caches (never commit upstream or prepared data)
+*.parquet
+*.csv
+*.tsv
+*.arrow
+*.ipc
+*.feather
+*.duckdb
+*.duckdb.wal
+data/
+cache/
+.cache/
+.duckdb_spill/
+
+# Local runtime config (never commit local overrides)
+ltseq-datasets.config.json
+
+# Secrets & credentials
+.env
+.env.*
+*.pem
+*.key
+*credentials*
+*.secret
+kaggle.json

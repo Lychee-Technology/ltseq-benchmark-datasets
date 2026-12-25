@@ -1,0 +1,334 @@
+{
+  "manifest_version": 1,
+  "snapshot_id": "v0.1.0",
+  "dataset_id": "nyc_tlc_yellow_2023",
+  "title": "NYC TLC Yellow Taxi Trip Records (January 2023)",
+  "description": "Authoritative public monthly Yellow Taxi trip records published by the New York City Taxi and Limousine Commission (TLC). Provides deterministic small (100,000-row uniform-stride slice) and large (3,066,766-row full month) profiles in both original and ordered variants with verified identical row membership.",
+  "category": "public_real",
+  "provenance": {
+    "publisher": "New York City Taxi and Limousine Commission (TLC)",
+    "source_page_url": "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page",
+    "license_name": "NYC Open Data (Local Law 11 of 2012) / NYC.gov Terms of Use",
+    "terms_url": "https://www.nyc.gov/home/terms-of-use.page",
+    "attribution": "Data provided by the New York City Taxi and Limousine Commission (TLC), collected by authorized TPEP technology providers.",
+    "disclaimer": "The trip data was not created by the TLC, and TLC makes no representations as to the accuracy of these data.",
+    "redistribution_allowed": true,
+    "access_mode": "anonymous_https",
+    "retrieved_at": "2026-12-24T20:18:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "yellow_tripdata_2023_01",
+      "filename": "yellow_tripdata_2023-01.parquet",
+      "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2023-01.parquet",
+      "revision": "last-modified:2023-03-20T20:46:51Z",
+      "size_bytes": 47673370,
+      "sha256": "32df6f67578fa86c484a6b5ef23a5281992ff085521082340b0f9e5889e9a572",
+      "format": "parquet",
+      "etag": "\"c1744317232f0b94f424e50e381189b5-3\"",
+      "last_modified": "Mon, 20 Mar 2023 20:46:51 GMT"
+    }
+  ],
+  "schema": [
+    {
+      "name": "VendorID",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "tpep_pickup_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "tpep_dropoff_datetime",
+      "arrow_type": "timestamp[us]",
+      "nullable": false
+    },
+    {
+      "name": "passenger_count",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "trip_distance",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "RatecodeID",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "store_and_fwd_flag",
+      "arrow_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "PULocationID",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "DOLocationID",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "payment_type",
+      "arrow_type": "int64",
+      "nullable": false
+    },
+    {
+      "name": "fare_amount",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "extra",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "mta_tax",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "tip_amount",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "tolls_amount",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "improvement_surcharge",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "total_amount",
+      "arrow_type": "double",
+      "nullable": false
+    },
+    {
+      "name": "congestion_surcharge",
+      "arrow_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "airport_fee",
+      "arrow_type": "double",
+      "nullable": true
+    }
+  ],
+  "physical_layout": {
+    "format": "parquet",
+    "version": "2.6",
+    "data_page_version": "2.0",
+    "compression": "zstd",
+    "compression_level": 3,
+    "use_dictionary": true,
+    "write_statistics": true,
+    "store_schema": true
+  },
+  "profiles": {
+    "small": {
+      "description": "100,000-row uniform-stride slice across the entire Jan 2023 file (preserves proportional tail NULL rate ~2.34%).",
+      "row_group_size": 16384,
+      "selection": {
+        "strategy": "uniform_stride",
+        "target_rows": 100000,
+        "formula": "(i * total_rows) // target_rows for i in range(target_rows)"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_yellow_2023_01_small_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1841197,
+          "file_sha256": "9243c3ef7ae2e94e65019887a6403cee074c6e448007303032d90dfd4fafdf87",
+          "row_order_digest": "079f6b1c7011d6b735ea57a29fcb08995b83163c855f40de35deceff31834aee",
+          "row_multiset_digest": "188d1d1772097065e83e9653edbe7cea1a4a34387656c9b2430916015d79fa3f",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 220,
+            "null_count": 0,
+            "run_count": 96661,
+            "avg_run_length": 1.034543,
+            "max_run_length": 5,
+            "boundary_density": 0.96661
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_small_original.parquet"
+        },
+        "ordered": {
+          "filename": "nyc_tlc_yellow_2023_01_small_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_dropoff_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "DOLocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "VendorID",
+                "direction": "asc"
+              },
+              {
+                "column": "payment_type",
+                "direction": "asc"
+              },
+              {
+                "column": "total_amount",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 100000,
+          "row_groups": 7,
+          "size_bytes": 1831864,
+          "file_sha256": "7f6999028124406fb6c8669d8394847b41d5fdcafd3fb5911c8a4fee39493df0",
+          "row_order_digest": "b26122b4f5386c4f79e7642607c6f321397a802ab746c57fcb3d4b6d0c06aedc",
+          "row_multiset_digest": "188d1d1772097065e83e9653edbe7cea1a4a34387656c9b2430916015d79fa3f",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 100000,
+            "distinct_values": 220,
+            "null_count": 0,
+            "run_count": 220,
+            "avg_run_length": 454.545455,
+            "max_run_length": 5225,
+            "boundary_density": 0.0022
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_small_ordered.parquet"
+        }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
+    },
+    "large": {
+      "description": "Full Jan 2023 Yellow Taxi month (3,066,766 rows).",
+      "row_group_size": 65536,
+      "selection": {
+        "strategy": "full",
+        "target_rows": null,
+        "formula": "all rows in source order"
+      },
+      "variants": {
+        "original": {
+          "filename": "nyc_tlc_yellow_2023_01_large_original.parquet",
+          "ordering": {
+            "mode": "source",
+            "keys": [],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 3066766,
+          "row_groups": 47,
+          "size_bytes": 51088609,
+          "file_sha256": "88d6d0d7a1491ac82463e5256d2f118985fb91d4633d4f96a2ea0987b6b3fad1",
+          "row_order_digest": "42ff0d0d6fcfe63d0b082f325318d5c8d4dedb03f9ee5009f2cb9f2944a9f4ea",
+          "row_multiset_digest": "635f66e1465a8e07ee54595f3b13fa3a33d719116b4248873f4073232a11e274",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 3066766,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 2860674,
+            "avg_run_length": 1.072043,
+            "max_run_length": 18,
+            "boundary_density": 0.9327982637
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_large_original.parquet"
+        },
+        "ordered": {
+          "filename": "nyc_tlc_yellow_2023_01_large_ordered.parquet",
+          "ordering": {
+            "mode": "sorted",
+            "keys": [
+              {
+                "column": "PULocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_pickup_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "tpep_dropoff_datetime",
+                "direction": "asc"
+              },
+              {
+                "column": "DOLocationID",
+                "direction": "asc"
+              },
+              {
+                "column": "VendorID",
+                "direction": "asc"
+              },
+              {
+                "column": "payment_type",
+                "direction": "asc"
+              },
+              {
+                "column": "total_amount",
+                "direction": "asc"
+              }
+            ],
+            "null_order": "nulls_last",
+            "tie_breaker": "source_file_index_asc,source_row_index_asc"
+          },
+          "row_count": 3066766,
+          "row_groups": 47,
+          "size_bytes": 41164103,
+          "file_sha256": "3a6baba762a1d20e32bc4093a4c4af5bde779410d9c04e6159b66b94d2e1208a",
+          "row_order_digest": "fd4bd37fc74ebcb497cc29c86f2d10da87c1173a6d24455d30ba37ce56032d8f",
+          "row_multiset_digest": "635f66e1465a8e07ee54595f3b13fa3a33d719116b4248873f4073232a11e274",
+          "boundary_stats": {
+            "key_column": "PULocationID",
+            "row_count": 3066766,
+            "distinct_values": 257,
+            "null_count": 0,
+            "run_count": 257,
+            "avg_run_length": 11932.941634,
+            "max_run_length": 160030,
+            "boundary_density": 8.38016e-05
+          },
+          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2023_01_large_ordered.parquet"
+        }
+      },
+      "tier": "D",
+      "distribution": "release_asset"
+    }
+  },
+  "tool_versions": {
+    "catalog_package": "0.1.0",
+    "python": "3.13.18",
+    "duckdb": "2.0.1"
+  }
+}
