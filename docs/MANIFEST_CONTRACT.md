@@ -1,6 +1,6 @@
 # Manifest v1 Contract & Integration Interface
 
-This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `Lychee-Technology/ltseq#599` for **cross-version LTSeq performance comparison** (not cross-product comparison).
+This document specifies the interface between `ltseq-benchmark-datasets` and consumers such as `seqframe/seqframe#599` for **cross-version LTSeq performance comparison** (not cross-product comparison).
 
 All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikimedia_pageviews_gz`) are parsed, converted, optionally pseudonymized, verified, and hashed by **DuckDB `2.0.1`** (sole runtime dependency, with default `4GB` `memory_limit`, automatic `MemAvailable`/cgroup cap on smaller hosts, out-of-core disk spilling, and optional `--mem-limit` override) into canonical **Parquet v2 (`PARQUET_VERSION V2`, `version="2.6"`) with ZSTD (`compression_level=3`)** and pinned row-group sizes. `tool_versions` pins `catalog_package`, `python`, and `duckdb`.
 
@@ -20,6 +20,16 @@ All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikim
   - `salt`: deterministic public salt string
   - `preserved_columns` and `pseudonymized_columns` (must exist in `schema` and be disjoint)
 - Released snapshots are **immutable**. Any change to upstream source bytes, anonymization, selection, ordering, layout, or schema requires a new snapshot directory.
+
+### Repository Location & `release_asset_url`
+
+This repository moved from `Lychee-Technology/ltseq-benchmark-datasets` to `seqframe/benchmark-datasets` after `v0.1.0` was released.
+
+- `v0.1.0` manifests keep their original `Lychee-Technology` `release_asset_url` values. The canonical `manifest_digest` covers every field, including URLs, so rewriting them would break the published digests and every consumer pin.
+- Those URLs resolve through GitHub's repository redirect, and downloads are still checked against the pinned `size_bytes` and `file_sha256`. The redirect stops working if a repository or fork named `ltseq-benchmark-datasets` is ever created under `Lychee-Technology`, so that name must stay unused.
+- Snapshots after `v0.1.0` must use `https://github.com/seqframe/benchmark-datasets/releases/download/<snapshot_id>/<filename>`.
+
+The Python package, the `ltseq-datasets` command and the cache and config paths keep their names.
 
 ## Canonical Manifest Digest
 

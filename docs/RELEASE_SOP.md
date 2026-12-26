@@ -17,7 +17,7 @@ Every tagged snapshot under `manifests/snapshots/<snapshot_id>/` is **immutable*
 Before merging a snapshot PR (e.g. `v0.1.0`):
 
 - Every variant in `manifests/snapshots/<snapshot_id>/` has been rebuilt from pinned upstream sources using the exact locked DuckDB version (`duckdb==2.0.1` in `pyproject.toml` and `uv.lock`).
-- Every `release_asset` variant is strictly `< 2 GiB`, has a unique filename within the snapshot, and declares `release_asset_url` ending in `/<filename>`.
+- Every `release_asset` variant is strictly `< 2 GiB`, has a unique filename within the snapshot, and declares `release_asset_url` as `https://github.com/seqframe/benchmark-datasets/releases/download/<snapshot_id>/<filename>`. Only `v0.1.0` keeps its [pre-transfer URLs](MANIFEST_CONTRACT.md#repository-location--release_asset_url).
 - All `rebuild_only` variants set `release_asset_url: null`.
 - `snapshot.json` pins the canonical `manifest_digest` of every dataset manifest in the snapshot.
 - `CI/check` passes on the PR head commit.
@@ -98,7 +98,7 @@ Confirm `materialization_mode` is `"release_asset"` and `status` is `"ok"`.
 - **Failure while the release is still a draft** (e.g., transient upstream HTTP 503 or runner timeout):
   - Re-run the failed job in GitHub Actions once the transient issue clears. Because the release is still a draft and `release.yml` checks `isDraft == true`, the retry safely finishes uploading and publishes when all matrix jobs pass.
 - **Failure caused by a manifest/tooling bug discovered before publication:**
-  - Fix the issue on `main`, delete the unpublished draft release and unused tag only if nothing was ever published, and re-run Phases 2–4.
+  - Fix the issue on `main`, delete the unpublished draft release and unused tag only if nothing was ever published, and re-run Phases 2–4. A repository ruleset blocks updating or deleting `v*` tags, so an admin must disable it for the deletion and re-enable it right after.
 - **Issue discovered after the release is published:**
   - **Do not** overwrite assets, re-upload with `--clobber`, or delete/re-push the tag. Create a new snapshot version (e.g., `v0.1.1` or `v0.2.0`), preserve the old snapshot directory intact, and repeat Phases 1–4.
 

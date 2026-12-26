@@ -1,6 +1,6 @@
 # Source Evaluation
 
-Issue `Lychee-Technology/ltseq-benchmark-datasets#1` asked to evaluate candidate public dataset sources for provenance, use terms, and anonymous automated download before onboarding.
+Issue `seqframe/benchmark-datasets#1` asked to evaluate candidate public dataset sources for provenance, use terms, and anonymous automated download before onboarding.
 
 ## Selected Datasets (`v0.1.0`)
 
@@ -24,6 +24,6 @@ See [NYC_TLC_2020_2026_SURVEY.md](NYC_TLC_2020_2026_SURVEY.md) for the full 2020
 
 ## Notes on Other Evaluated Sources
 
-- **Synthetic / Controlled Edge Cases** (including `TPC-H` and `benchmarks/boundary_inputs.py`): Kept outside this catalog (in `Lychee-Technology/ltseq`) and reported separately. This catalog enforces `category: "public_real"`.
-- **TPC-H / TPC-DS**: Synthetic OLAP benchmarks. Recommended direction (outside this repo, in `ltseq#603`): use TPC-H via `tpchgen-rs`/DuckDB for joins/semi/anti/agg and label any published results *TPC-H-derived* per TPC Fair Use Policy. TPC-DS is low priority due to schema/query complexity.
+- **Synthetic / Controlled Edge Cases** (including `TPC-H` and `benchmarks/boundary_inputs.py`): Kept outside this catalog (in `seqframe/seqframe`) and reported separately. This catalog enforces `category: "public_real"`.
+- **TPC-H / TPC-DS**: Synthetic OLAP benchmarks. Recommended direction (outside this repo, in `seqframe/seqframe#603`): use TPC-H via `tpchgen-rs`/DuckDB for joins/semi/anti/agg and label any published results *TPC-H-derived* per TPC Fair Use Policy. TPC-DS is low priority due to schema/query complexity.
 - **`db-benchmarks/db-benchmarks`**: **AGPL-3.0** PHP/Docker framework for server-based databases/search engines (Manticore/ES/ClickHouse). Framework code is not reused; only general methodology ideas (CV stopping, cache isolation, frequency pinning) are noted for LTSeq.

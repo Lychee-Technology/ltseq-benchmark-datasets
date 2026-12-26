@@ -900,7 +900,7 @@ def materialize(
     timeout_seconds: float = 120.0,
     mem_limit: str | None = None,
 ) -> dict[str, Any]:
-    """High-level entry point for consumers such as ``Lychee-Technology/ltseq#599``.
+    """High-level entry point for consumers such as ``seqframe/seqframe#599``.
 
     Does not implicitly auto-discover config files on disk. Pass ``config=load_config(...)``
     to apply a JSON configuration file; explicit keyword arguments always take precedence

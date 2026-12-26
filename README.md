@@ -1,9 +1,9 @@
 # LTSeq Benchmark Datasets
 
-[![CI](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/actions/workflows/ci.yml/badge.svg)](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/actions/workflows/ci.yml)
+[![CI](https://github.com/seqframe/benchmark-datasets/actions/workflows/ci.yml/badge.svg)](https://github.com/seqframe/benchmark-datasets/actions/workflows/ci.yml)
 [![Code license: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 
-Prepare and verify the same Parquet inputs across [LTSeq](https://github.com/Lychee-Technology/ltseq) versions. A change in row selection, sort order or file layout can change scan times. Independently versioned snapshots pin all three so you can hold the input constant while testing an LTSeq change.
+Prepare and verify the same Parquet inputs across [LTSeq](https://github.com/seqframe/seqframe) versions. A change in row selection, sort order or file layout can change scan times. Independently versioned snapshots pin all three so you can hold the input constant while testing an LTSeq change.
 
 **Internal LTSeq benchmarking only.** This catalog supplies public data, preparation tools, attribution and integrity checks. LTSeq owns benchmark execution, operator correctness expectations, performance thresholds, regression decisions and release policy. This project makes no cross-product comparisons or public performance claims.
 
@@ -16,8 +16,8 @@ Prepare and verify the same Parquet inputs across [LTSeq](https://github.com/Lyc
 Use Git, Python **3.13+** and [uv](https://docs.astral.sh/uv/). Cloning and installing uncached dependencies require network access. The lockfile supplies DuckDB; no database server or development dependencies are required.
 
 ```bash
-git clone https://github.com/Lychee-Technology/ltseq-benchmark-datasets.git
-cd ltseq-benchmark-datasets
+git clone https://github.com/seqframe/benchmark-datasets.git
+cd benchmark-datasets
 uv sync --frozen --no-dev
 uv run --frozen --no-dev ltseq-datasets list
 uv run --frozen --no-dev ltseq-datasets check-catalog
@@ -267,4 +267,4 @@ The [MIT license](LICENSE) covers repository code, scripts, manifests and docume
 
 ## Support
 
-Use [GitHub Issues](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues) for upstream outages, verification failures, dataset proposals or derived asset removal requests. For reproducible failures, include the snapshot, dataset ID, profile, command and reason code. Redact credentials and private paths.
+Use [GitHub Issues](https://github.com/seqframe/benchmark-datasets/issues) for upstream outages, verification failures, dataset proposals or derived asset removal requests. For reproducible failures, include the snapshot, dataset ID, profile, command and reason code. Redact credentials and private paths.
