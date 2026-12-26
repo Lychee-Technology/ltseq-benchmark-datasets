@@ -289,11 +289,11 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
             }
 
         cat_root = tmp_path / "cat"
-        snap_dir = cat_root / "manifests" / "snapshots" / "v0.1.0"
+        snap_dir = cat_root / "manifests" / "snapshots" / "v0.2.0"
         snap_dir.mkdir(parents=True)
         manifest = {
             "manifest_version": 1,
-            "snapshot_id": "v0.1.0",
+            "snapshot_id": "v0.2.0",
             "dataset_id": "gh_local",
             "title": "GH Local",
             "description": "Local GH Archive test fixture.",
@@ -355,7 +355,7 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
             json.dumps(
                 {
                     "manifest_version": 1,
-                    "snapshot_id": "v0.1.0",
+                    "snapshot_id": "v0.2.0",
                     "created_at": "2026-12-24T00:00:00Z",
                     "datasets": [
                         {
@@ -372,7 +372,7 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
         cache_dir = tmp_path / "cache"
         on = materialize(
             cat_root,
-            "v0.1.0",
+            "v0.2.0",
             "gh_local",
             "small",
             cache_dir=cache_dir,
@@ -381,7 +381,7 @@ def test_materialize_and_offline_replay_non_parquet_source(tmp_path: Path) -> No
         )
         off = materialize(
             cat_root,
-            "v0.1.0",
+            "v0.2.0",
             "gh_local",
             "small",
             cache_dir=cache_dir,

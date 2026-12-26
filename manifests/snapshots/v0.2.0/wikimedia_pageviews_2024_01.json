@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "snapshot_id": "v0.1.0",
+  "snapshot_id": "v0.2.0",
   "dataset_id": "wikimedia_pageviews_2024_01",
   "title": "Wikimedia Analytics Pageviews (2024-01-15 12:00 UTC)",
   "description": "Hourly Wikimedia project pageviews dump under CC0 1.0 Public Domain dedication. Exercises high-cardinality multilingual UTF-8 strings (page_title), domain codes, large-scale sorting, aggregation, and mixed DESC/ASC compound order verification.",
@@ -101,7 +101,7 @@
             "max_run_length": 40,
             "boundary_density": 0.60167
           },
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_original.parquet"
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_small_original.parquet"
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_small_ordered.parquet",
@@ -144,7 +144,7 @@
             "max_run_length": 59029,
             "boundary_density": 0.00217
           },
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_small_ordered.parquet"
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_small_ordered.parquet"
         }
       },
       "tier": "D",
@@ -183,7 +183,7 @@
             "max_run_length": 405,
             "boundary_density": 0.5936773483
           },
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_original.parquet"
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_large_original.parquet"
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_large_ordered.parquet",
@@ -226,7 +226,7 @@
             "max_run_length": 4579080,
             "boundary_density": 0.0001582578
           },
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_large_ordered.parquet"
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_large_ordered.parquet"
         }
       },
       "tier": "D",
@@ -234,7 +234,7 @@
     }
   },
   "tool_versions": {
-    "catalog_package": "0.1.0",
+    "catalog_package": "0.2.0",
     "python": "3.13.18",
     "duckdb": "2.0.1"
   }

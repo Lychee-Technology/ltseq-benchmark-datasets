@@ -171,7 +171,7 @@ def test_verify_variant_file_checks_boundary_stats(synthetic_catalog, tmp_path: 
     cache_dir = tmp_path / "cache"
     rep = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,

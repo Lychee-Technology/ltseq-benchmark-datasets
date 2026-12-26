@@ -2,7 +2,7 @@
 
 This repository never commits upstream or prepared dataset files to Git. For Tiers **D** and **B** (`distribution: "release_asset"`), stable canonical Parquet v2 + ZSTD assets (`< 2 GiB` each) are published as GitHub Release assets alongside pinned SHA-256 manifests. For Tier **C** (`distribution: "rebuild_only"`), only manifests and deterministic rebuild scripts are provided.
 
-## Onboarded Datasets in Snapshot `v0.1.0`
+## Onboarded Datasets in Snapshot `v0.2.0`
 
 ### 1. NYC TLC Datasets (`nyc_tlc_yellow_2023`, `nyc_tlc_yellow_2025`, `nyc_tlc_fhvhv_2025_h1`)
 

@@ -13,7 +13,7 @@ def test_cli_list_inspect_digest_check_catalog(synthetic_catalog, capsys) -> Non
 
     assert main(["list", "--catalog-root", str(catalog_root), "--json"]) == 0
     list_out = json.loads(capsys.readouterr().out)
-    assert list_out["snapshots"][0]["snapshot_id"] == "v0.1.0"
+    assert list_out["snapshots"][0]["snapshot_id"] == "v0.2.0"
 
     assert (
         main(
@@ -31,7 +31,7 @@ def test_cli_list_inspect_digest_check_catalog(synthetic_catalog, capsys) -> Non
     insp_out = json.loads(capsys.readouterr().out)
     assert insp_out["manifest_digest"] == digest
 
-    manifest_file = catalog_root / "manifests" / "snapshots" / "v0.1.0" / "fixture_events.json"
+    manifest_file = catalog_root / "manifests" / "snapshots" / "v0.2.0" / "fixture_events.json"
     assert main(["digest", str(manifest_file)]) == 0
     assert capsys.readouterr().out.strip() == digest
 
@@ -142,7 +142,7 @@ def test_cli_export_release_metadata_real_catalog(tmp_path: Path, capsys) -> Non
         [
             "export-release-metadata",
             "--snapshot",
-            "v0.1.0",
+            "v0.2.0",
             "--out",
             str(out_dir),
             "--config",

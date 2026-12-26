@@ -35,7 +35,7 @@ def test_clean_fetch_prepare_verify_and_offline_replay(synthetic_catalog, tmp_pa
 
     first = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -64,7 +64,7 @@ def test_clean_fetch_prepare_verify_and_offline_replay(synthetic_catalog, tmp_pa
     # Offline replay produces identical digests with fetch == 0.0
     replay = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -94,7 +94,7 @@ def test_corrupted_raw_cache_fails_loudly_in_both_modes(synthetic_catalog, tmp_p
         with pytest.raises(CorruptedCacheError) as exc_info:
             materialize(
                 catalog_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 cache_dir=cache_dir,
@@ -112,7 +112,7 @@ def test_corrupted_prepared_cache_fails_loudly(synthetic_catalog, tmp_path: Path
 
     first = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -125,7 +125,7 @@ def test_corrupted_prepared_cache_fails_loudly(synthetic_catalog, tmp_path: Path
     with pytest.raises(CorruptedCacheError) as exc_info:
         materialize(
             catalog_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=cache_dir,
@@ -203,7 +203,7 @@ def test_offline_missing_cache_never_substitutes_generated_data(
     with pytest.raises(CacheMissingOfflineError) as exc_info:
         materialize(
             catalog_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=empty_cache,
@@ -230,7 +230,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
     build_cache = tmp_path / "build_cache"
     built = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=build_cache,
@@ -271,7 +271,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
     try:
         # Write a catalog pointing at the local release server.
         rel_root = tmp_path / "rel_catalog"
-        snap_dir = rel_root / "manifests" / "snapshots" / "v0.1.0"
+        snap_dir = rel_root / "manifests" / "snapshots" / "v0.2.0"
         snap_dir.mkdir(parents=True)
         rel_manifest = copy.deepcopy(manifest_dict)
         for var in rel_manifest["profiles"]["small"]["variants"].values():
@@ -282,7 +282,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
             json.dumps(
                 {
                     "manifest_version": 1,
-                    "snapshot_id": "v0.1.0",
+                    "snapshot_id": "v0.2.0",
                     "created_at": "2026-12-24T00:00:00Z",
                     "datasets": [
                         {
@@ -300,7 +300,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         rel_cache = tmp_path / "rel_cache"
         rep = materialize(
             rel_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=rel_cache,
@@ -318,7 +318,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         with pytest.raises(CorruptedCacheError):
             materialize(
                 rel_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 cache_dir=rel_cache,
@@ -331,7 +331,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         with pytest.raises(CacheMissingOfflineError):
             materialize(
                 rel_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 cache_dir=tmp_path / "missing_cache",
@@ -342,7 +342,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         # 4. skip_build succeeds via explicit local_file_overrides.
         ov_rep = materialize(
             rel_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=tmp_path / "missing_cache",
@@ -359,7 +359,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
 
         # 5. Tampered release asset rejected without installing cache.
         bad_root = tmp_path / "bad_rel_catalog"
-        bad_snap = bad_root / "manifests" / "snapshots" / "v0.1.0"
+        bad_snap = bad_root / "manifests" / "snapshots" / "v0.2.0"
         bad_snap.mkdir(parents=True)
         bad_manifest = copy.deepcopy(manifest_dict)
         for var in bad_manifest["profiles"]["small"]["variants"].values():
@@ -370,7 +370,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
             json.dumps(
                 {
                     "manifest_version": 1,
-                    "snapshot_id": "v0.1.0",
+                    "snapshot_id": "v0.2.0",
                     "created_at": "2026-12-24T00:00:00Z",
                     "datasets": [
                         {
@@ -386,7 +386,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         with pytest.raises(UpstreamBytesChangedError):
             materialize(
                 bad_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 cache_dir=tmp_path / "bad_cache",
@@ -397,7 +397,7 @@ def test_release_asset_fetch_tamper_rejection_skip_build_and_verify_mode(
         # 6. export_release_bundle(..., include_assets=True) copies release_asset Parquet files.
         out_bundle = tmp_path / "bundle_with_assets"
         exp = export_release_bundle(
-            catalog_root, "v0.1.0", out_bundle, cache_dir=build_cache, include_assets=True
+            catalog_root, "v0.2.0", out_bundle, cache_dir=build_cache, include_assets=True
         )
         assert exp["contains_data_files"] is True
         assert sorted(exp["exported_assets"]) == [
@@ -422,7 +422,7 @@ def test_rebuild_from_source_forces_rebuild_and_rejects_conflict(
 
     first = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -431,7 +431,7 @@ def test_rebuild_from_source_forces_rebuild_and_rejects_conflict(
     )
     second = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -445,7 +445,7 @@ def test_rebuild_from_source_forces_rebuild_and_rejects_conflict(
     with pytest.raises(ManifestError, match="skip_build and rebuild_from_source"):
         materialize(
             catalog_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=cache_dir,
@@ -462,7 +462,7 @@ def test_failed_rebuild_does_not_install_unverified_file_into_cache(
 
     catalog_root, manifest_dict, good_digest, _ = synthetic_catalog
     bad_root = tmp_path / "bad_catalog"
-    bad_snap = bad_root / "manifests" / "snapshots" / "v0.1.0"
+    bad_snap = bad_root / "manifests" / "snapshots" / "v0.2.0"
     bad_snap.mkdir(parents=True)
     bad_manifest = copy.deepcopy(manifest_dict)
     bad_manifest["profiles"]["small"]["variants"]["ordered"]["file_sha256"] = "0" * 64
@@ -472,7 +472,7 @@ def test_failed_rebuild_does_not_install_unverified_file_into_cache(
         json.dumps(
             {
                 "manifest_version": 1,
-                "snapshot_id": "v0.1.0",
+                "snapshot_id": "v0.2.0",
                 "created_at": "2026-12-24T00:00:00Z",
                 "datasets": [
                     {
@@ -491,7 +491,7 @@ def test_failed_rebuild_does_not_install_unverified_file_into_cache(
         with pytest.raises(VerificationError) as exc_info:
             materialize(
                 bad_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 cache_dir=cache_dir,
@@ -506,7 +506,7 @@ def test_failed_rebuild_does_not_install_unverified_file_into_cache(
     # Subsequent run with the fixed manifest succeeds without manual cache cleanup.
     ok = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -524,7 +524,7 @@ def test_duckdb_version_mismatch_fails_fast_before_rebuild(
 
     _, manifest_dict, _, _ = synthetic_catalog
     wrong_root = tmp_path / "wrong_duckdb_catalog"
-    snap_dir = wrong_root / "manifests" / "snapshots" / "v0.1.0"
+    snap_dir = wrong_root / "manifests" / "snapshots" / "v0.2.0"
     snap_dir.mkdir(parents=True)
     wrong_manifest = copy.deepcopy(manifest_dict)
     wrong_manifest["tool_versions"]["duckdb"] = "1.5.5"
@@ -534,7 +534,7 @@ def test_duckdb_version_mismatch_fails_fast_before_rebuild(
         json.dumps(
             {
                 "manifest_version": 1,
-                "snapshot_id": "v0.1.0",
+                "snapshot_id": "v0.2.0",
                 "created_at": "2026-12-24T00:00:00Z",
                 "datasets": [
                     {
@@ -552,7 +552,7 @@ def test_duckdb_version_mismatch_fails_fast_before_rebuild(
     with pytest.raises(VerificationError, match="DuckDB version mismatch") as exc_info:
         materialize(
             wrong_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             cache_dir=cache_dir,
@@ -645,7 +645,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
     build_cache = tmp_path / "build_cache"
     built = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=build_cache,
@@ -671,7 +671,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
     with pytest.raises(CacheMissingOfflineError):
         materialize(
             catalog_root,
-            "v0.1.0",
+            "v0.2.0",
             "fixture_events",
             "small",
             config=cfg_missing,
@@ -700,7 +700,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
     cfg_ov = load_config(config_file=explicit_cfg_path)
     replayed = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         config=cfg_ov,
@@ -712,7 +712,7 @@ def test_materialize_accepts_explicit_catalog_config_without_autodiscovery(
     # Explicit kwargs override config values (verify_mode=full overrides sha256).
     replayed_full = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         config=cfg_ov,
@@ -736,7 +736,7 @@ def test_python_api_rejects_unknown_local_file_overrides(synthetic_catalog, tmp_
     cache_dir = tmp_path / "cache"
     built = materialize(
         catalog_root,
-        "v0.1.0",
+        "v0.2.0",
         "fixture_events",
         "small",
         cache_dir=cache_dir,
@@ -770,7 +770,7 @@ def test_python_api_rejects_unknown_local_file_overrides(synthetic_catalog, tmp_
         with pytest.raises(ManifestError, match=match):
             materialize(
                 catalog_root,
-                "v0.1.0",
+                "v0.2.0",
                 "fixture_events",
                 "small",
                 config=cfg,

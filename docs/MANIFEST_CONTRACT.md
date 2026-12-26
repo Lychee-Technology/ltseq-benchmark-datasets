@@ -7,29 +7,19 @@ All supported upstream source formats (`parquet`, `gh_archive_ndjson_gz`, `wikim
 ## Schema & Immutability
 
 - JSON Schema: [`manifests/schema/manifest.v1.schema.json`](../manifests/schema/manifest.v1.schema.json).
-- Snapshots live under `manifests/snapshots/<snapshot_id>/` (e.g., `v0.1.0`), each containing:
+- Snapshots live under `manifests/snapshots/<snapshot_id>/` (e.g., `v0.2.0`), each containing:
   - `snapshot.json`: lists every dataset manifest in the snapshot and pins its canonical `manifest_digest`.
   - `<dataset_id>.json`: complete dataset manifest (`manifest_version: 1`, `category: "public_real"`, optional `anonymization`, provenance, pinned upstream sources, exact Arrow schema, canonical physical layout, profiles with `tier` and `distribution`, variants with optional `release_asset_url`, boundary stats, and tool versions).
 - Supported profile fields:
   - `tier`: `"A" | "B" | "C" | "D"` (defaults to `"D"` if omitted in legacy fixtures).
   - `distribution`: `"release_asset" | "rebuild_only"`.
-    - When `"release_asset"`: every variant **must** have `size_bytes < 2 * 1024**3` (GitHub Release `2 GiB` hard limit) and a non-null `release_asset_url` ending with `/<filename>`. `validate_catalog` also forbids duplicate release filenames across datasets in the same snapshot.
+    - When `"release_asset"`: every variant **must** have `size_bytes < 2 * 1024**3` (GitHub Release `2 GiB` hard limit) and a non-null `release_asset_url` of the form `https://github.com/seqframe/benchmark-datasets/releases/download/<snapshot_id>/<filename>`; `validate_catalog` enforces the `/<filename>` ending. `validate_catalog` also forbids duplicate release filenames across datasets in the same snapshot.
     - When `"rebuild_only"`: every variant **must** set `release_asset_url: null`.
 - Supported `anonymization` block (optional):
   - `method`: `"gh_archive_pseudonymize_v1"`
   - `salt`: deterministic public salt string
   - `preserved_columns` and `pseudonymized_columns` (must exist in `schema` and be disjoint)
 - Released snapshots are **immutable**. Any change to upstream source bytes, anonymization, selection, ordering, layout, or schema requires a new snapshot directory.
-
-### Repository Location & `release_asset_url`
-
-This repository moved from `Lychee-Technology/ltseq-benchmark-datasets` to `seqframe/benchmark-datasets` after `v0.1.0` was released.
-
-- `v0.1.0` manifests keep their original `Lychee-Technology` `release_asset_url` values. The canonical `manifest_digest` covers every field, including URLs, so rewriting them would break the published digests and every consumer pin.
-- Those URLs resolve through GitHub's repository redirect, and downloads are still checked against the pinned `size_bytes` and `file_sha256`. The redirect stops working if a repository or fork named `ltseq-benchmark-datasets` is ever created under `Lychee-Technology`, so that name must stay unused.
-- Snapshots after `v0.1.0` must use `https://github.com/seqframe/benchmark-datasets/releases/download/<snapshot_id>/<filename>`.
-
-The Python package, the `ltseq-datasets` command and the cache and config paths keep their names.
 
 ## Canonical Manifest Digest
 
@@ -42,7 +32,7 @@ digest = sha256(
 ```
 
 Consumers pin **both**:
-1. The Git commit SHA (or annotated release tag, e.g., `v0.1.0`) of `ltseq-benchmark-datasets`.
+1. The Git commit SHA (or annotated release tag, e.g., `v0.2.0`) of `ltseq-benchmark-datasets`.
 2. The canonical `manifest_digest` (via `--expected-manifest-digest` on CLI or `expected_manifest_digest=` in Python).
 
 ## Canonical Data Digests & `verify_mode`

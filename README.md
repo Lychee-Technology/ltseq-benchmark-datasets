@@ -31,7 +31,7 @@ January 2023 yellow taxi trips have the smallest source download in this snapsho
 
 ```bash
 uv run --frozen --no-dev ltseq-datasets materialize nyc_tlc_yellow_2023 \
-  --snapshot v0.1.0 --profile small --rebuild-from-source --json
+  --snapshot v0.2.0 --profile small --rebuild-from-source --json
 ```
 
 The command checks the source size and SHA-256, builds `original` and `ordered`, then fully verifies both. Read `variants.original.path` and `variants.ordered.path` in the JSON report for the files under `~/.cache/ltseq-benchmark-datasets/prepared/` by default.
@@ -40,7 +40,7 @@ The command checks the source size and SHA-256, builds `original` and `ordered`,
 
 ```bash
 uv run --frozen --no-dev ltseq-datasets verify nyc_tlc_yellow_2023 \
-  --snapshot v0.1.0 --profile small --json
+  --snapshot v0.2.0 --profile small --json
 ```
 
 Look for these lines in the report (excerpt):
@@ -55,16 +55,16 @@ For subsequent runs, omit `--rebuild-from-source` from `materialize` to reuse ve
 
 ## Dataset catalog
 
-The [v0.1.0 index](manifests/snapshots/v0.1.0/snapshot.json) pins six dataset manifests. Each ID below links to its sources, schema, sort keys and checksums. **Rows and sizes are for `large`**. Sizes are approximate decimal MB (1 MB = 1,000,000 bytes), shown as **original / ordered** for prepared Parquet.
+The [v0.2.0 index](manifests/snapshots/v0.2.0/snapshot.json) pins six dataset manifests. Each ID below links to its sources, schema, sort keys and checksums. **Rows and sizes are for `large`**. Sizes are approximate decimal MB (1 MB = 1,000,000 bytes), shown as **original / ordered** for prepared Parquet.
 
 | Dataset ID | Source window | Rows | Tier | Parquet (MB) |
 |---|---|---:|:---:|---:|
-| [`nyc_tlc_yellow_2023`](manifests/snapshots/v0.1.0/nyc_tlc_yellow_2023.json) | Yellow taxis, Jan 2023 | 3,066,766 | D | 51.1 / 41.2 |
-| [`gh_archive_2024_01`](manifests/snapshots/v0.1.0/gh_archive_2024_01.json) | GitHub events, 4 hours | 1,093,939 | D | 21.6 / 16.7 |
-| [`wikimedia_pageviews_2024_01`](manifests/snapshots/v0.1.0/wikimedia_pageviews_2024_01.json) | Pageviews, 1 hour | 7,753,171 | D | 68.4 / 72.7 |
-| [`nyc_tlc_yellow_2025`](manifests/snapshots/v0.1.0/nyc_tlc_yellow_2025.json) | Yellow taxis, full year 2025 | 48,722,602 | B | 794.4 / 686.8 |
-| [`wikimedia_pageviews_2024_01_6h`](manifests/snapshots/v0.1.0/wikimedia_pageviews_2024_01_6h.json) | Pageviews, 6 hours | 48,928,827 | B | 425.8 / 352.3 |
-| [`nyc_tlc_fhvhv_2025_h1`](manifests/snapshots/v0.1.0/nyc_tlc_fhvhv_2025_h1.json) | High-volume for-hire trips, Jan–Jun 2025 | 120,995,191 | C | 3,099.9 / 2,914.0 |
+| [`nyc_tlc_yellow_2023`](manifests/snapshots/v0.2.0/nyc_tlc_yellow_2023.json) | Yellow taxis, Jan 2023 | 3,066,766 | D | 51.1 / 41.2 |
+| [`gh_archive_2024_01`](manifests/snapshots/v0.2.0/gh_archive_2024_01.json) | GitHub events, 4 hours | 1,093,939 | D | 21.6 / 16.7 |
+| [`wikimedia_pageviews_2024_01`](manifests/snapshots/v0.2.0/wikimedia_pageviews_2024_01.json) | Pageviews, 1 hour | 7,753,171 | D | 68.4 / 72.7 |
+| [`nyc_tlc_yellow_2025`](manifests/snapshots/v0.2.0/nyc_tlc_yellow_2025.json) | Yellow taxis, full year 2025 | 48,722,602 | B | 794.4 / 686.8 |
+| [`wikimedia_pageviews_2024_01_6h`](manifests/snapshots/v0.2.0/wikimedia_pageviews_2024_01_6h.json) | Pageviews, 6 hours | 48,928,827 | B | 425.8 / 352.3 |
+| [`nyc_tlc_fhvhv_2025_h1`](manifests/snapshots/v0.2.0/nyc_tlc_fhvhv_2025_h1.json) | High-volume for-hire trips, Jan–Jun 2025 | 120,995,191 | C | 3,099.9 / 2,914.0 |
 
 All event and pageview windows start at 12:00 UTC on January 15, 2024. Every dataset also has a Tier D `small` profile. Only high-volume for-hire vehicles (FHVHV) have a `medium` profile.
 
@@ -133,7 +133,7 @@ Maintainers select public sources, record provenance and pin source bytes, trans
 For each LTSeq version under test:
 
 1. **Pin the catalog checkout.** Record `git rev-parse HEAD` and verify that commit separately. Save `list --json` for the snapshot ID, canonical index SHA-256 (`snapshot_digest`) and each canonical `manifest_digest`. Pass the recorded digest with `--expected-manifest-digest` to reject drift.
-2. **Identify the file.** Save the dataset ID, profile, variant, byte count and `file_sha256`. Keep the JSON report with `tool_versions` and verification mode. Rebuilds require the manifest's DuckDB version (`2.0.1` for `v0.1.0`).
+2. **Identify the file.** Save the dataset ID, profile, variant, byte count and `file_sha256`. Keep the JSON report with `tool_versions` and verification mode. Rebuilds require the manifest's DuckDB version (`2.0.1` for `v0.2.0`).
 3. **Check before timing.** Use `verify` on the same files. Exclude download, preparation and verification times from LTSeq measurements. Identical inputs alone cannot guarantee identical timings.
 
 Both `--verify-mode` options check file size, SHA-256, schema, row count and row-group count.
@@ -143,7 +143,7 @@ Both `--verify-mode` options check file size, SHA-256, schema, row count and row
 
 ## CLI reference
 
-Run `uv run --frozen --no-dev ltseq-datasets --help` from the checkout. Append `--help` to a subcommand for its flags. Below, `ID` is a dataset ID and `NAME` is a profile. Dataset commands default to `--snapshot v0.1.0`.
+Run `uv run --frozen --no-dev ltseq-datasets --help` from the checkout. Append `--help` to a subcommand for its flags. Below, `ID` is a dataset ID and `NAME` is a profile. Dataset commands default to `--snapshot v0.2.0`.
 
 | Subcommand | Task |
 |---|---|
@@ -167,7 +167,7 @@ from ltseq_datasets import load_config, materialize
 root = Path.cwd()
 report = materialize(
     catalog_root=root,
-    snapshot_id="v0.1.0",
+    snapshot_id="v0.2.0",
     dataset_id="nyc_tlc_yellow_2023",
     profile_name="small",
     expected_manifest_digest="b94e09c8dc2f6593a427ab02d783fc472a6b6c173fa3f93182123f8e96913786",
@@ -215,7 +215,7 @@ Save this as `ltseq-datasets.config.json` in the checkout, replacing both exampl
 
 ```bash
 uv run --frozen --no-dev ltseq-datasets materialize nyc_tlc_fhvhv_2025_h1 \
-  --snapshot v0.1.0 --profile large --config ltseq-datasets.config.json --skip-build --json
+  --snapshot v0.2.0 --profile large --config ltseq-datasets.config.json --skip-build --json
 ```
 
 </details>

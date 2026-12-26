@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ltseq-benchmark-datasets"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independently versioned public benchmark dataset catalog, manifests, and deterministic preparation tools for LTSeq."
 readme = "README.md"
 license = "MIT"

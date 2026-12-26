@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "snapshot_id": "v0.1.0",
+  "snapshot_id": "v0.2.0",
   "dataset_id": "wikimedia_pageviews_2024_01_6h",
   "title": "Wikimedia Analytics Pageviews (2024-01-15 12:00\u201317:59 UTC, 6 Hours)",
   "description": "Six consecutive hourly Wikimedia project pageviews dumps under CC0 1.0 Public Domain dedication. Sized as a Tier B release asset (< 2 GiB per file) to measure real high-cardinality UTF-8 string grouping, sorting, and mixed DESC/ASC order verification with signal far above runtime noise.",
@@ -141,7 +141,7 @@
       "variants": {
         "original": {
           "filename": "wikimedia_pageviews_2024_01_6h_small_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_6h_small_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_6h_small_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -167,7 +167,7 @@
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_6h_small_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_6h_small_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_6h_small_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -223,7 +223,7 @@
       "variants": {
         "original": {
           "filename": "wikimedia_pageviews_2024_01_6h_large_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_6h_large_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_6h_large_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -249,7 +249,7 @@
         },
         "ordered": {
           "filename": "wikimedia_pageviews_2024_01_6h_large_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/wikimedia_pageviews_2024_01_6h_large_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/wikimedia_pageviews_2024_01_6h_large_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -294,7 +294,7 @@
     }
   },
   "tool_versions": {
-    "catalog_package": "0.1.0",
+    "catalog_package": "0.2.0",
     "python": "3.13.18",
     "duckdb": "2.0.1"
   }

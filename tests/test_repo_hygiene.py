@@ -31,8 +31,8 @@ def test_real_catalog_manifests_validate() -> None:
     result = validate_catalog(root)
     assert result["status"] == "ok"
     assert result["snapshot_count"] >= 1
-    v01 = next(s for s in result["snapshots"] if s["snapshot_id"] == "v0.1.0")
-    dataset_ids = {d["dataset_id"] for d in v01["datasets"]}
+    current = next(s for s in result["snapshots"] if s["snapshot_id"] == "v0.2.0")
+    dataset_ids = {d["dataset_id"] for d in current["datasets"]}
     assert dataset_ids == {
         "gh_archive_2024_01",
         "nyc_tlc_fhvhv_2025_h1",

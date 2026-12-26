@@ -39,7 +39,7 @@ Every dataset is written by **DuckDB `2.0.1`** (`preserve_insertion_order=true`,
 - `row_group_size`: `16,384` for `small` (7 RGs), `65,536` for Tier D `large`, `131,072` for Tier B `medium`/`large` and Tier C `large`
 - Verified deterministic across thread counts (`threads=1/4/8`).
 
-## 4. Original vs Ordered Run-Length & Tier Sizing (`v0.1.0`)
+## 4. Original vs Ordered Run-Length & Tier Sizing (`v0.2.0`)
 
 | Dataset | Key | Profile | Tier / Dist | Variant | Rows | RGs | Size (bytes) | Distinct | Run Count | Avg Run Length | Max Run Length | Boundary Density |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|

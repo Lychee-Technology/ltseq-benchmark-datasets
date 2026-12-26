@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "snapshot_id": "v0.1.0",
+  "snapshot_id": "v0.2.0",
   "dataset_id": "gh_archive_2024_01",
   "title": "GH Archive Public GitHub Event Stream (2024-01-15 12:00\u201315:59 UTC, Pseudonymized)",
   "description": "Four consecutive hours of public GitHub event stream metadata from GH Archive, projected to a 10-column metadata-only schema (omitting payload code snippets, commit messages, and emails) and deterministically pseudonymized (Option 1A) so no real GitHub usernames, repository names, organization names, or numeric IDs appear in released Parquet files while preserving cardinality, NULL ratios, run lengths, owner/repo prefix sharing, and real created_at timestamps.",
@@ -160,7 +160,7 @@
       "variants": {
         "original": {
           "filename": "gh_archive_2024_01_small_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/gh_archive_2024_01_small_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -186,7 +186,7 @@
         },
         "ordered": {
           "filename": "gh_archive_2024_01_small_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_small_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/gh_archive_2024_01_small_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -238,7 +238,7 @@
       "variants": {
         "original": {
           "filename": "gh_archive_2024_01_large_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/gh_archive_2024_01_large_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -264,7 +264,7 @@
         },
         "ordered": {
           "filename": "gh_archive_2024_01_large_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/gh_archive_2024_01_large_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/gh_archive_2024_01_large_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -305,7 +305,7 @@
     }
   },
   "tool_versions": {
-    "catalog_package": "0.1.0",
+    "catalog_package": "0.2.0",
     "python": "3.13.18",
     "duckdb": "2.0.1"
   }
