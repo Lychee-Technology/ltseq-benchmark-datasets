@@ -23,7 +23,7 @@ from ltseq_datasets.errors import (
 from ltseq_datasets.hashing import sha256_file
 from ltseq_datasets.manifest import SourceFileSpec, VariantSpec
 
-USER_AGENT = "ltseq-benchmark-datasets/0.1.0"
+USER_AGENT = "ltseq-benchmark-datasets/0.2.0"
 _CHUNK_SIZE = 1024 * 1024
 _RETRYABLE_HTTP_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 

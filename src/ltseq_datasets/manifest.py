@@ -652,7 +652,7 @@ class DatasetManifest:
         snapshot_id = _require_non_empty_str(d.get("snapshot_id"), "snapshot_id")
         if not _SNAPSHOT_ID_RE.match(snapshot_id):
             raise ManifestError(
-                f"Invalid snapshot_id {snapshot_id!r}; expected semver tag like 'v0.1.0'"
+                f"Invalid snapshot_id {snapshot_id!r}; expected semver tag like 'v0.2.0'"
             )
         dataset_id = _require_non_empty_str(d.get("dataset_id"), "dataset_id")
         if not _DATASET_ID_RE.match(dataset_id):

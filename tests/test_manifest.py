@@ -36,14 +36,14 @@ def test_canonical_digest_ignores_key_order_and_whitespace(synthetic_catalog) ->
 def test_resolve_manifest_pins_digest_and_rejects_mismatch(synthetic_catalog) -> None:
     catalog_root, _, digest, _ = synthetic_catalog
     manifest, actual_digest, _ = resolve_manifest(
-        catalog_root, "v0.1.0", "fixture_events", expected_manifest_digest=digest
+        catalog_root, "v0.2.0", "fixture_events", expected_manifest_digest=digest
     )
     assert actual_digest == digest
     assert manifest.dataset_id == "fixture_events"
 
     with pytest.raises(ManifestDigestMismatchError) as exc_info:
         resolve_manifest(
-            catalog_root, "v0.1.0", "fixture_events", expected_manifest_digest="0" * 64
+            catalog_root, "v0.2.0", "fixture_events", expected_manifest_digest="0" * 64
         )
     assert exc_info.value.reason_code == ReasonCode.MANIFEST_DIGEST_MISMATCH
     assert exc_info.value.suppress_comparison is True
@@ -105,11 +105,11 @@ def test_manifest_rejects_invalid_invariants(synthetic_catalog, tmp_path: Path) 
 
 def test_old_snapshot_preserved_when_new_snapshot_added(synthetic_catalog) -> None:
     catalog_root, base_manifest, v1_digest, _ = synthetic_catalog
-    v2_dir = catalog_root / "manifests" / "snapshots" / "v0.2.0"
+    v2_dir = catalog_root / "manifests" / "snapshots" / "v0.3.0"
     v2_dir.mkdir(parents=True)
 
     v2_manifest = copy.deepcopy(base_manifest)
-    v2_manifest["snapshot_id"] = "v0.2.0"
+    v2_manifest["snapshot_id"] = "v0.3.0"
     v2_manifest["title"] = "Fixture Events v2"
     v2_digest = canonical_manifest_digest(v2_manifest)
 
@@ -118,7 +118,7 @@ def test_old_snapshot_preserved_when_new_snapshot_added(synthetic_catalog) -> No
         json.dumps(
             {
                 "manifest_version": 1,
-                "snapshot_id": "v0.2.0",
+                "snapshot_id": "v0.3.0",
                 "created_at": "2026-12-25T00:00:00Z",
                 "datasets": [
                     {
@@ -132,7 +132,7 @@ def test_old_snapshot_preserved_when_new_snapshot_added(synthetic_catalog) -> No
         encoding="utf-8",
     )
 
-    assert list_snapshots(catalog_root) == ["v0.1.0", "v0.2.0"]
+    assert list_snapshots(catalog_root) == ["v0.2.0", "v0.3.0"]
     assert v1_digest != v2_digest
     res = validate_catalog(catalog_root)
     assert res["snapshot_count"] == 2
@@ -192,7 +192,7 @@ def test_manifest_validates_release_asset_limit_distribution_and_anonymization(
     dup_manifest = copy.deepcopy(base_manifest)
     dup_manifest["dataset_id"] = "fixture_dup"
     dup_digest = canonical_manifest_digest(dup_manifest)
-    snap_dir = catalog_root / "manifests" / "snapshots" / "v0.1.0"
+    snap_dir = catalog_root / "manifests" / "snapshots" / "v0.2.0"
     (snap_dir / "fixture_dup.json").write_text(json.dumps(dup_manifest), encoding="utf-8")
     snap_index = json.loads((snap_dir / "snapshot.json").read_text(encoding="utf-8"))
     snap_index["datasets"].append(
@@ -230,7 +230,7 @@ def test_load_manifest_and_snapshot_reject_non_utf8(tmp_path: Path) -> None:
     with pytest.raises(ManifestError, match="Failed to parse manifest JSON"):
         load_manifest(bad_manifest)
 
-    snap_dir = tmp_path / "v0.1.0"
+    snap_dir = tmp_path / "v0.2.0"
     snap_dir.mkdir()
     (snap_dir / "snapshot.json").write_bytes(b"\xff\xfe\x00\x01")
     with pytest.raises(ManifestError, match="Failed to parse snapshot index"):

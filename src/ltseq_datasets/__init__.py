@@ -1,6 +1,6 @@
 """Independently versioned public benchmark dataset catalog for LTSeq."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from ltseq_datasets.config import (
     DEFAULT_CONFIG_FILENAME,

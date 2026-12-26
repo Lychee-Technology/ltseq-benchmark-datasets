@@ -123,7 +123,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
     """Build a complete local catalog repo under ``tmp_path/catalog`` pointing at ``local_server``."""
     base_url, raw_bytes, _ = local_server
     catalog_root = tmp_path / "catalog"
-    snap_dir = catalog_root / "manifests" / "snapshots" / "v0.1.0"
+    snap_dir = catalog_root / "manifests" / "snapshots" / "v0.2.0"
     snap_dir.mkdir(parents=True)
 
     raw_file = tmp_path / "raw_for_manifest.parquet"
@@ -175,7 +175,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
             out_schema = schema
         variants[vname] = {
             "filename": filename,
-            "release_asset_url": f"{base_url}/releases/v0.1.0/{filename}",
+            "release_asset_url": f"{base_url}/releases/v0.2.0/{filename}",
             "ordering": {
                 "mode": ordering.mode,
                 "keys": [{"column": k.column, "direction": k.direction} for k in ordering.keys],
@@ -193,7 +193,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
 
     manifest_dict: dict[str, Any] = {
         "manifest_version": 1,
-        "snapshot_id": "v0.1.0",
+        "snapshot_id": "v0.2.0",
         "dataset_id": "fixture_events",
         "title": "Fixture Events",
         "description": "Local HTTP fixture dataset for offline integration tests.",
@@ -261,7 +261,7 @@ def synthetic_catalog(tmp_path: Path, local_server):
         json.dumps(
             {
                 "manifest_version": 1,
-                "snapshot_id": "v0.1.0",
+                "snapshot_id": "v0.2.0",
                 "created_at": "2026-12-24T00:00:00Z",
                 "datasets": [
                     {

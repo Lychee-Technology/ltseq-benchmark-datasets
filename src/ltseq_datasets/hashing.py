@@ -36,6 +36,20 @@ def memory_ceiling_bytes() -> int | None:
     return min(candidates) if candidates else None
 
 
+def connect_duckdb(
+    database: str = ":memory:", config: dict[str, str] | None = None
+) -> duckdb.DuckDBPyConnection:
+    """Open a DuckDB connection that never draws a progress bar.
+
+    DuckDB turns the bar on when it takes the process for an interactive one, which includes
+    ``python -m ltseq_datasets.cli``. The bar goes to stdout and would corrupt ``--json`` reports.
+    """
+    con = duckdb.connect(database, config=config or {})
+    # DuckDB rejects this option in ``connect(config=...)``.
+    con.execute("SET enable_progress_bar = false")
+    return con
+
+
 def open_duckdb_spill_con(
     *,
     spill_dir: Path | None = None,
@@ -56,7 +70,7 @@ def open_duckdb_spill_con(
         else:
             limit_mb = _DEFAULT_MEM_LIMIT_MB
         config["memory_limit"] = f"{limit_mb}MB"
-    return duckdb.connect(str(database), config=config)
+    return connect_duckdb(str(database), config)
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> tuple[str, int]:

@@ -69,7 +69,7 @@ def validate_snapshot_and_duckdb_pin(repo_root: Path, snapshot_id: str) -> dict[
     """Validate catalog manifests, snapshot existence, and exact DuckDB version pinning."""
     if not _SEMVER_TAG_RE.match(snapshot_id):
         raise ReleaseCheckError(
-            f"Invalid snapshot tag {snapshot_id!r}; expected semver format like 'v0.1.0'"
+            f"Invalid snapshot tag {snapshot_id!r}; expected semver format like 'v0.2.0'"
         )
 
     snap_dir = repo_root / "manifests" / "snapshots" / snapshot_id
@@ -242,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Validate invariants and safely create/push an immutable snapshot tag.",
     )
-    parser.add_argument("snapshot_id", help="Semver snapshot tag (e.g. v0.1.0)")
+    parser.add_argument("snapshot_id", help="Semver snapshot tag (e.g. v0.2.0)")
     parser.add_argument(
         "--execute",
         action="store_true",

@@ -73,7 +73,7 @@ Naively concatenating NYC TLC Parquet files across years **fails** because of sc
 | Era | Months | Cols | Key Changes vs Previous Era |
 |---|---|---:|---|
 | #1 | `2020-01`..`2020-07`, `2020-10` (8m) | 19 | `airport_fee: null` (Arrow null type), single row group per file |
-| #2 | `2020-08`, `2020-09`, `2020-11`..`2023-01` (29m) | 19 | `airport_fee` changes `null` → `double` *(this is the era used by `v0.1.0` `nyc_tlc_yellow_2023`)* |
+| #2 | `2020-08`, `2020-09`, `2020-11`..`2023-01` (29m) | 19 | `airport_fee` changes `null` → `double` *(this is the era used by `v0.2.0` `nyc_tlc_yellow_2023`)* |
 | #3 | `2023-02`..`2024-12` (23m) | 19 | **Major break**: `airport_fee` renamed to **`Airport_fee`**; `VendorID`/`PULocationID`/`DOLocationID` `int64` → **`int32`**; `passenger_count`/`RatecodeID` `double` → **`int64`**; `store_and_fwd_flag` `string` → **`large_string`**; row groups split from 1 RG → 3–4 RGs (~1M rows/RG) |
 | #4 | `2025-01`..`2026-05` (17m) | 20 | Added `cbd_congestion_fee: double` (NYC congestion pricing) |
 | #5 | `2026-06`..`2026-10` (5m) | 21 | Added `request_source: large_string` |
@@ -86,7 +86,7 @@ Naively concatenating NYC TLC Parquet files across years **fails** because of sc
 
 ## Recommendations for Future Scaling Profiles
 
-1. **Keep `v0.1.0` `nyc_tlc_yellow_2023` immutable**: `2023-01` (`3.07M` rows, 47.7 MB) is clean and already pinned in `v0.1.0`.
+1. **Keep `v0.2.0` `nyc_tlc_yellow_2023` immutable**: `2023-01` (`3.07M` rows, 47.7 MB) is clean and already pinned in `v0.2.0`.
 2. **Pin future multi-month scaling profiles inside a single uniform schema era**:
    - **Medium/Large (~49M rows, 0.83 GB)**: Full-year **2025 Yellow** (`2025-01`..`2025-12`, uniform 20-column schema, no `2023-02` or `2026-06` breaks).
    - **XL / Out-of-core (~244M rows, 5.96 GB)**: Full-year **2025 FHVHV** (`2025-01`..`2025-12`, uniform 25-column schema, rich string license/base columns + multiple timestamps).

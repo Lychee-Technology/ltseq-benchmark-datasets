@@ -23,7 +23,7 @@ from ltseq_datasets.manifest import (
 )
 from ltseq_datasets.prepare import prepare_profile, verify_profile
 
-DEFAULT_SNAPSHOT = "v0.1.0"
+DEFAULT_SNAPSHOT = "v0.2.0"
 
 
 def _emit(data: Any, *, as_json: bool) -> None:

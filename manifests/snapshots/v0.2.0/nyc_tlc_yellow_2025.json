@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "snapshot_id": "v0.1.0",
+  "snapshot_id": "v0.2.0",
   "dataset_id": "nyc_tlc_yellow_2025",
   "title": "NYC TLC Yellow Taxi Trip Records (Full Year 2025)",
   "description": "Full-year 2025 Yellow Taxi trip records (~48.7M rows, uniform 20-column schema era #4 including cbd_congestion_fee) published by NYC TLC. Sized as a Tier B release asset (< 2 GiB per file) so algorithm/SIMD and parallel scan speedups produce signal far above runtime noise.",
@@ -276,7 +276,7 @@
       "variants": {
         "original": {
           "filename": "nyc_tlc_yellow_2025_small_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2025_small_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/nyc_tlc_yellow_2025_small_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -302,7 +302,7 @@
         },
         "ordered": {
           "filename": "nyc_tlc_yellow_2025_small_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2025_small_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/nyc_tlc_yellow_2025_small_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -354,7 +354,7 @@
       "variants": {
         "original": {
           "filename": "nyc_tlc_yellow_2025_large_original.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2025_large_original.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/nyc_tlc_yellow_2025_large_original.parquet",
           "ordering": {
             "mode": "source",
             "keys": [],
@@ -380,7 +380,7 @@
         },
         "ordered": {
           "filename": "nyc_tlc_yellow_2025_large_ordered.parquet",
-          "release_asset_url": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/releases/download/v0.1.0/nyc_tlc_yellow_2025_large_ordered.parquet",
+          "release_asset_url": "https://github.com/seqframe/benchmark-datasets/releases/download/v0.2.0/nyc_tlc_yellow_2025_large_ordered.parquet",
           "ordering": {
             "mode": "sorted",
             "keys": [
@@ -421,7 +421,7 @@
     }
   },
   "tool_versions": {
-    "catalog_package": "0.1.0",
+    "catalog_package": "0.2.0",
     "python": "3.13.18",
     "duckdb": "2.0.1"
   }

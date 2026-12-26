@@ -2,7 +2,7 @@
 
 This repository never commits upstream or prepared dataset files to Git. For Tiers **D** and **B** (`distribution: "release_asset"`), stable canonical Parquet v2 + ZSTD assets (`< 2 GiB` each) are published as GitHub Release assets alongside pinned SHA-256 manifests. For Tier **C** (`distribution: "rebuild_only"`), only manifests and deterministic rebuild scripts are provided.
 
-## Onboarded Datasets in Snapshot `v0.1.0`
+## Onboarded Datasets in Snapshot `v0.2.0`
 
 ### 1. NYC TLC Datasets (`nyc_tlc_yellow_2023`, `nyc_tlc_yellow_2025`, `nyc_tlc_fhvhv_2025_h1`)
 
@@ -34,7 +34,7 @@ This repository never commits upstream or prepared dataset files to Git. For Tie
     - `org_login` → `NULL` if null, else `org_<sha256_prefix12>`
     - `repo_name` → `owner_<sha256_prefix12>/repo_<sha256_prefix12>` (preserves shared-owner prefix structure)
   - Non-PII event metadata (`event_type`, `public`, and real `created_at`) is preserved verbatim; shifting `created_at` deterministically adds no security when the source window is public.
-  - **Takedown / Privacy Contact**: Released Parquet assets contain zero raw usernames, organization names, repository names, GitHub IDs, or payload text. This is deterministic pseudonymization to scrub direct identifiers while preserving reproducible verification; because the upstream archive, row order (`id`), and salt are public, records remain linkable back to the public upstream archive. Anyone requesting removal of a derived release asset may open an issue in [`Lychee-Technology/ltseq-benchmark-datasets`](https://github.com/Lychee-Technology/ltseq-benchmark-datasets/issues).
+  - **Takedown / Privacy Contact**: Released Parquet assets contain zero raw usernames, organization names, repository names, GitHub IDs, or payload text. This is deterministic pseudonymization to scrub direct identifiers while preserving reproducible verification; because the upstream archive, row order (`id`), and salt are public, records remain linkable back to the public upstream archive. Anyone requesting removal of a derived release asset may open an issue in [`seqframe/benchmark-datasets`](https://github.com/seqframe/benchmark-datasets/issues).
 - **Redistribution Policy**: `redistribution_allowed: true` — this repository does not host or redistribute raw upstream GH Archive files. GitHub Releases (`Tier D release_asset`) publish only a payload-stripped, deterministically pseudonymized structural-metadata derivative (`gh_archive_pseudonymize_v1`) for internal regression benchmarking, with an issue-based takedown removal channel.
 
 ### 3. Wikimedia Pageviews (`wikimedia_pageviews_2024_01`, `wikimedia_pageviews_2024_01_6h`)

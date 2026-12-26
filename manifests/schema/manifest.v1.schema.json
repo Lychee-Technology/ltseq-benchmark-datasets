@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Lychee-Technology/ltseq-benchmark-datasets/manifests/schema/manifest.v1.schema.json",
+  "$id": "https://github.com/seqframe/benchmark-datasets/manifests/schema/manifest.v1.schema.json",
   "title": "LTSeq Benchmark Dataset Manifest v1",
   "type": "object",
   "additionalProperties": false,

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       snapshot_id:
-        description: "Snapshot tag under manifests/snapshots/ (e.g. v0.1.0)"
+        description: "Snapshot tag under manifests/snapshots/ (e.g. v0.2.0)"
         required: true
-        default: "v0.1.0"
+        default: "v0.2.0"
         type: string
       mem_limit:
         description: "DuckDB memory_limit override (default: 4GB; safe on 7GB private and 16GB public runners)"
