@@ -6,6 +6,7 @@ Snapshots are immutable once tagged. Older manifests under `manifests/snapshots/
 
 - **Snapshot digest**: `69df336d55592da6bebc1aa23cdbb94715243ebc450ae73f8bb5916c2ec3e49c`
 - **Catalog tooling**: `ltseq-benchmark-datasets` `0.2.0` (Python `3.13.18`, **DuckDB `2.0.1`** — sole runtime dependency).
+- **Fixed**: `--json` reports are valid JSON when the CLI is started with `python -m ltseq_datasets.cli`; DuckDB's progress bar no longer reaches stdout (#4).
 - **Backend**: Pure **DuckDB `2.0.1`** parses, samples (zero-sort per-file `uniform_stride` fast path), sorts (with `MemAvailable`/cgroup-aware out-of-core disk spilling and optional `--mem-limit`), applies Option 1A GH Archive pseudonymization, writes canonical **Parquet v2 + ZSTD (level 3)** outputs, and verifies physical order, schema, and canonical block-SHA-256 row digests (no `pyarrow` runtime dependency).
 - **Tiered distribution & local JSON config reuse**:
   - Tiers **D** and **B** (`release_asset`, 24 Parquet files totaling `4.16 GiB`, max single file `988.5 MiB` `< 2 GiB` GitHub Release hard limit) are exported as GitHub Release assets alongside pinned SHA-256 digests and manifests.

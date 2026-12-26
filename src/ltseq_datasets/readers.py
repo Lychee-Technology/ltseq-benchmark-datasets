@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 
 from ltseq_datasets.errors import ManifestError, VerificationError
+from ltseq_datasets.hashing import connect_duckdb
 from ltseq_datasets.manifest import ColumnSchema, SourceFileSpec
 
 GH_ARCHIVE_COLUMNS: tuple[ColumnSchema, ...] = (
@@ -103,7 +104,7 @@ def _normalize_iso_utc(value: str) -> str:
 def read_parquet_metadata(path: Path) -> tuple[int, int, str, tuple[ColumnSchema, ...]]:
     """Read ``(num_rows, num_row_groups, created_by, schema)`` from a Parquet file via DuckDB."""
     qpath = sql_quote_str(str(path))
-    con = duckdb.connect()
+    con = connect_duckdb()
     try:
         meta_rows = con.sql(
             f"SELECT num_rows, num_row_groups, created_by FROM parquet_file_metadata({qpath})"
@@ -231,7 +232,7 @@ def read_source_rows(
 ) -> tuple[tuple[ColumnSchema, ...], list[tuple[Any, ...]]]:
     """Read a verified cached upstream source file into ``(schema, rows)`` via DuckDB."""
     sql = source_select_sql(source, path)
-    con = duckdb.connect()
+    con = connect_duckdb()
     try:
         validate_required_columns_sql(con, source, sql)
         rel = con.sql(sql)

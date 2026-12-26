@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from ltseq_datasets.cli import main
@@ -381,3 +384,67 @@ def test_cli_rejects_unknown_local_files_and_skip_build_datasets(
             assert err["reason_code"] == "INVALID_MANIFEST", (name, subcmd, err)
             assert err["suppress_comparison"] is True
             assert expected_msg in err["message"], (name, subcmd, err)
+
+
+def test_no_duckdb_progress_bar_under_python_m(tmp_path: Path) -> None:
+    """DuckDB enables its stdout progress bar under ``python -m``, which would corrupt ``--json``.
+
+    The bar only shows on slow queries, so check the setting on every connection the package opens.
+    """
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    # Like ``ltseq_datasets``, the package imports duckdb before its ``-m`` module runs.
+    (probe / "__init__.py").write_text("import ltseq_datasets\n", encoding="utf-8")
+    (probe / "main.py").write_text(
+        """
+import json
+from pathlib import Path
+
+import duckdb
+from ltseq_datasets import hashing, readers
+
+QUERY = "SELECT current_setting('enable_progress_bar')"
+path = Path(__file__).with_name("t.parquet")
+default = duckdb.connect()
+default.execute(f"COPY (SELECT 1 AS x) TO '{path}' (FORMAT parquet)")
+seen = [hashing.open_duckdb_spill_con().execute(QUERY).fetchall()[0][0]]
+
+def recording(*args, **kwargs):
+    con = hashing.connect_duckdb(*args, **kwargs)
+    seen.append(con.execute(QUERY).fetchall()[0][0])
+    return con
+
+readers.connect_duckdb = recording
+readers.read_parquet_metadata(path)
+print(json.dumps({"default": default.execute(QUERY).fetchall()[0][0], "package": seen}))
+""",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "probe.main"],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(proc.stdout) == {"default": True, "package": [False, False]}
+
+
+def test_json_report_is_valid_under_python_m(synthetic_catalog) -> None:
+    catalog_root, _, _, _ = synthetic_catalog
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ltseq_datasets.cli",
+            "list",
+            "--catalog-root",
+            str(catalog_root),
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(proc.stdout)["snapshots"][0]["snapshot_id"] == "v0.2.0"
